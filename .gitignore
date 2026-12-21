@@ -1,0 +1,15 @@
+node_modules/
+atelier/
+test/*
+!test/*.js
+!test/*.cjs
+!test/*.mjs
+!test/*.txt
+*.mp4
+轻松熊水晶球-互动版.zip
+轻松熊换装.jpg
+轻松熊递面包.jpg
+*.blend1
+*.exe
+.preview/雪山星愿水晶球-互动版.zip
+雪山星愿水晶球-互动版.zip

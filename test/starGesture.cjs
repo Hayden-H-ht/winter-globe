@@ -1,0 +1,45 @@
+const {chromium}=require('playwright');
+const {pathToFileURL}=require('node:url');
+const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict');
+(async()=>{
+ const executablePath=['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(x=>fs.existsSync(x));
+ const browser=await chromium.launch({executablePath,headless:true,args:['--enable-gpu']});
+ try{
+   const page=await browser.newPage({viewport:{width:1366,height:768},hasTouch:true});
+   const errors=[];
+   page.on('pageerror',e=>errors.push(e.message));
+   page.on('console',e=>{if(e.type()==='error')errors.push(e.text())});
+   await page.goto(pathToFileURL(path.resolve('圣诞水晶球.html')).href);
+   await page.waitForSelector('#still',{state:'hidden'});
+   await page.mouse.click(304,215);
+   await page.waitForSelector('#trail:visible');
+   const charge=()=>page.waitForSelector('#bear.charging',{timeout:2600});
+   const launch=()=>page.waitForSelector('#bear.sent',{timeout:2700});
+   const finish=()=>page.waitForSelector('#bear.sent',{state:'detached',timeout:3600});
+   await page.mouse.move(362,514);await page.mouse.down();await charge();
+   await page.mouse.move(466,523,{steps:6});await page.mouse.up();
+   await page.waitForTimeout(1100);
+   assert.equal(await page.locator('#bear.sent,#bear.charging,#bear.lit').count(),0);
+   console.log('PASS rotate cancels a pending wish');
+   await page.keyboard.press('Home');await page.waitForTimeout(1200);
+   await page.mouse.move(362,509);await page.mouse.down();await charge();await launch();await page.mouse.up();
+   await page.waitForTimeout(534);await page.screenshot({path:'test/flight.jpg'});
+   await finish();assert.equal(await page.locator('#bear.lit').count(),1);
+   const b=await page.locator('#bear').boundingBox();
+   await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();
+   await launch();await page.waitForTimeout(1650);await page.mouse.up();
+   assert.equal(await page.locator('#bear.sent,#bear.charging').count(),0);
+   await page.keyboard.press('w');await launch();await finish();
+   console.log('PASS direct hold, shortcut hold, single delivery and W key');
+   await page.setViewportSize({width:390,height:844});await page.waitForTimeout(500);
+   const session=await page.context().newCDPSession(page);
+   const touch=(type,pts)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:pts});
+   await touch('touchStart',[{x:56,y:482}]);await charge();await launch();
+   await touch('touchEnd',[]);await page.waitForTimeout(562);
+   await page.screenshot({path:'test/flight-mobile.jpg'});
+   await finish();await page.click('#play');
+   assert(await page.locator('#begin').isVisible());
+   assert.equal(await page.locator('#bear.sent,#bear.charging,#bear.lit').count(),0);
+   assert.deepEqual(errors,[]);console.log('PASS mobile touch hold and replay reset');
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
