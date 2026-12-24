@@ -25,8 +25,7 @@ export function finish(renderer,env){
     vec3 base=texture2D(original,v).rgb;
     vec3 mid=textureLod(small,v,1.5).rgb;
     vec3 soft=textureLod(small,v,3.2).rgb;
-    vec3 col=base+(max(mid-.56,vec3(0.))*.21+max(soft-.51,vec3(0.))*.17)*(1.-base*.72);
-    col=mix(col,mid,.034);
+    vec3 col=base+(max(mid-.56,vec3(0.))*.15+max(soft-.51,vec3(0.))*.09)*(1.-base*.72);
     float dist=length(p);
     col=mix(col,vec3(dot(col,vec3(.25,.58,.17))),.084)*vec3(.924,.984,1.052);
     col*=1.-.139*smoothstep(.45,1.09,dist);

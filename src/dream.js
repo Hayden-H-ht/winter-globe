@@ -111,20 +111,19 @@
           // Slightly vertical organic silhouette matching the tree & dome reveal in video 00:02-00:04
           vec2 pElong = vec2(p.x * 1.28, p.y * 0.88);
           float dist = length(pElong);
-          float n = fbm(vUv * vec2(aspect * 4.5, 4.5) + vec2(0.0, -uTime * 0.12));
+          float n = fbm(vUv * vec2(aspect * 4.5, 4.5));
           float fine = fbm(vUv * vec2(aspect * 16.0, 16.0));
           // uBurn is a screen-space radius; the driver calculates the
           // distance to the farthest corner for this precise point of entry.
           float start=smoothstep(0.,.065,uBurn);
-          float ripples=(n-.48)*.184+(fine-.5)*.049;
+          float ripples=(n-.48)*.094+(fine-.5)*.029;
           float edge=dist-uBurn-ripples*smoothstep(.008,.25,uBurn);
           if(edge<-.085&&start>=1.)discard;
 
           // Deep midnight-blue snowy night veil matching video 00:01-00:04
           float vig = length(vUv - 0.5);
           vec3 nightVeil = mix(vec3(0.045, 0.135, 0.31), vec3(0.015, 0.055, 0.15), smoothstep(0.1, 0.85, vig));
-          float breath = 0.5 + 0.5 * sin(uTime * 1.5 + n * 2.0);
-          float warmOrb = exp(-length((vUv - vec2(0.53, 0.48)) * vec2(aspect, 1.0)) * (3.2 - 0.35 * breath));
+          float warmOrb = exp(-length((vUv - vec2(0.53, 0.48)) * vec2(aspect, 1.0)) * 3.025);
           float hoverGlow = exp(-length((vUv - uHover) * vec2(aspect, 1.0)) * 5.2) * 0.45;
           nightVeil += vec3(0.32, 0.18, 0.05) * (warmOrb * 0.55 + hoverGlow * 0.35);
 
@@ -133,7 +132,7 @@
           for(int k = 0; k < 22; k++) {
             float fk = float(k);
             float spd = 0.045 + fract(fk * 0.31) * 0.055;
-            float mx = fract(hash(vec2(fk, 2.3)) + sin(uTime * 0.35 + fk) * 0.04);
+            float mx = fract(hash(vec2(fk, 2.3)) + sin(uTime * 0.24 + fk) * 0.009);
             float my = fract(hash(vec2(fk, 7.1)) - uTime * spd);
             vec2 dv = (vUv - vec2(mx, my)) * vec2(aspect, 1.0);
             float size=(.014+fract(fk*.47)*.020)*min(1.,.64+aspect*.52);
@@ -146,7 +145,7 @@
             flakes+=vec3(.75,.90,1.)*crystal*(.27+.54*fract(fk*.73))*falloff;
           }
           vec2 snowUV=(vUv-.5)*vec2(aspect,1.);
-          float haze=fbm(snowUV*3.1+vec2(.021*uTime,0.));
+          float haze=fbm(snowUV*3.1);
           float clear=1.-exp(-dot(snowUV,snowUV)*26.);
           nightVeil+=vec3(.052,.106,.151)*(haze-.39)*(.34+.66*clear);
           float snow=powder(snowUV,19.,uTime*.417,13.34)*.56
@@ -220,7 +219,7 @@
       c.globalAlpha=.96;c.fillStyle=bg;c.fillRect(0,0,w,h);
       const fract=x=>x-Math.floor(x);
       for(let k=0;k<22;k++){
-        const x=w*fract(Math.sin(k*127.1+716.91)*43758.5453+Math.sin(.35*t+k)*.04);
+        const x=w*fract(Math.sin(k*127.1+716.91)*43758.5453+Math.sin(.24*t+k)*.009);
         const y=h*fract(Math.sin(k*127.1+2213.07)*43758.5453-t*(.045+fract(k*.31)*.055));
         const r=h*(.014+fract(k*.47)*.020);
         c.save();c.translate(x,y);c.rotate(k+t*(.4+fract(k*.19)));
@@ -238,7 +237,7 @@
         const radius=progress;
         c.beginPath();
         for(let i=0;i<=192;i++){
-          const a=i*Math.PI/96,r=radius+Math.min(radius,.036)*(.54*Math.cos(7*a+.23*t)+.32*Math.sin(13*a)+.14*Math.cos(27*a-t));
+          const a=i*Math.PI/96,r=radius+Math.min(radius,.036)*(.54*Math.cos(7*a)+.32*Math.sin(13*a)+.14*Math.cos(27*a));
           c.lineTo(r*Math.cos(a),r*Math.sin(a));
         }
         c.closePath();c.lineWidth=.016;c.strokeStyle='#ffb869';c.shadowColor='#ff9d3a';c.shadowBlur=.036*h;

@@ -103,7 +103,7 @@ function starfield(scene,env){
   };
 }
 
-export function winterSky(scene,env){
+export function winterSky(scene,env,ambientShow=false){
   const {dot,flush}=starfield(scene,env);
   const white=[1,.96,.82],ice=[.38,.78,1],gold=[1,.46,.117];
   const taps=[];
@@ -243,7 +243,7 @@ export function winterSky(scene,env){
     env.shoreGlow.value.set(0,0,0,0);
     const elapsed=response?now-response.start:Infinity;
     if(elapsed>5)response=null;
-    if(quiet>.005){
+    if(ambientShow&&quiet>.005){
       const active=Math.floor((time+1.58)/4.16);
       const ambient=quiet*(1-smooth(elapsed,0,.41)+smooth(elapsed,3.55,4.64));
       for(let n=active-1;n<=active;n++){
@@ -255,12 +255,12 @@ export function winterSky(scene,env){
         overVillage(site,[2,4,3,0,1,5][((n%6)+6)%6],time+.93-n*4.16,
           size*ratio,.763*ambient,altitude,-side*.018*ratio);
       }
-      if(response){
-        const {a,inwards}=response;
-        const room=Math.min(1,aspect);
-        overVillage(a,0,elapsed-.68,.104*room,quiet*1.04,.729,.029*room*inwards);
-        overVillage(a,2,elapsed-1.38,.075*room,quiet*.88,.803,.103*room*inwards);
-      }
+    }
+    if(response&&quiet>.005){
+      const {a,inwards}=response;
+      const room=Math.min(1,aspect);
+      overVillage(a,0,elapsed-.68,.104*room,quiet*1.04,.729,.029*room*inwards);
+      overVillage(a,2,elapsed-1.38,.075*room,quiet*.88,.803,.103*room*inwards);
     }
     for(let i=taps.length-1;i>=0;i--){
       const shot=taps[i],elapsed=now-shot.born;

@@ -91,7 +91,7 @@ export function skyProjection(env,actions){
 
 export const skyShader=`
 varying vec2 v;
-uniform float time,aspect,turn,pitch,flare,phase,height,clock;
+uniform float aspect,turn,pitch,flare,phase,height,clock;
 uniform float waterline;
 uniform vec4 shoreGlow;
 uniform vec2 wake;
@@ -112,16 +112,14 @@ vec3 stars(vec2 pos,float freq,float threshold){
   vec2 center=.16+.68*vec2(hash(cell+89.),hash(cell-31.));
   vec2 d=abs(fract(pos*freq)-center);
   float r=length(d);
-  float blink=.76+.24*cos(rank*3541.+time*(.68+hash(cell-55.)));
+  float blink=.75+.15*cos(rank*3541.);
   float g=exp(-r*47.)+.127*exp(-r*11.);
   if(freq<25.)g+=.42*exp(-min(d.x,d.y)*168.-r*11.);
   vec3 frost=mix(vec3(.62,.79,1.),vec3(1.,.87,.69),pow(hash(cell+73.),3.));
   return frost*g*blink*smoothstep(threshold,1.,rank);
 }
 vec3 northern(float az,float y,float layer){
-  // The lower lip hangs in place. A slow change in excitation shimmers
-  // along the vertical magnetic field lines without moving the camera.
-  float drift=time*.024+layer*17.44;
+  float drift=layer*17.44;
   float a=az+(y-.75)*(.042+.058*sin(3.*az))+.012*layer;
   float meander=.067*sin(8.*a+.071*sin(drift))+.038*cos(18.*a-1.+layer)+.014*sin(36.*a+.39*layer);
   float fold=.009*sin(a*47.+.22*sin(drift))+.005*cos(a*78.+.39*layer);
@@ -172,10 +170,9 @@ void main(){
   float y=p.y-pitch*.032;
   float horizon=waterline-pitch*.032;
   float bank=(p.y-waterline)/moon.w;
-  float t=time*.02;
   vec2 plane=vec2(az*1.75,y);
   float milky=exp(-abs(y-.82-.305*cos(az*4.-.92))*9.);
-  float cloud=veils(vec2(az*7.+t*.15,y*5.6));
+  float cloud=veils(vec2(az*7.,y*5.6));
   vec3 col=mix(vec3(.013,.031,.088),vec3(.123,.298,.498),1.-smoothstep(.42,1.,y+.091*(cloud-.5)));
   col+=vec3(.118,.142,.188)*exp(-abs(y-horizon-.086)*8.);
   col+=vec3(.044,.063,.105)*(cloud-.35)*2.;
@@ -183,7 +180,7 @@ void main(){
   col+=stars(plane,17.,.87)*1.54+stars(plane,51.,.61)*.931+stars(plane,116.,.66)*(.35+.69*milky);
   col+=(northern(az,y,0.)+northern(az+.19,y,1.))*.48;
   float atmosphericHaze=exp(-abs(y-(horizon+.061))*30.);
-  col=mix(col,vec3(.105,.205,.286),atmosphericHaze*.22);
+  col=mix(col,vec3(.105,.205,.286),atmosphericHaze*.12);
   col=moonlight(col,p);
   // The lower slopes remain fully opaque all the way to the quays.
   // The atlas contains two overlapping halves. Explicit LOD avoids a
@@ -204,19 +201,19 @@ void main(){
     vec3 land=vec3(.05,.12,.21);
     if(depth<shoreWidth){
       vec4 rock=mountains(az,bank,lod);
-      float fog=.068+.158*exp(-abs(bank-.116)*15.);
-      vec3 surface=mix(rock.rgb*vec3(.779,.8,.839),vec3(.37,.493,.654),fog);
+      float fog=.029+.074*exp(-abs(bank-.116)*15.);
+      vec3 surface=mix(rock.rgb*vec3(.853,.876,.918),vec3(.37,.493,.654),fog);
       // Lit windows and smoke are registered to their individual houses.
-      // Only smoke is advected, the roofs and trees never slide.
+      // Use fixed coordinates for both the smoke and reflected light.
       if(harborZone && line<190.){
         vec2 port=vec2(sx,(line+.5)/192.);
         float windowLight=textureLod(harbor,port,lod).r;
-        float flicker=mist(vec2(az*556.,time*.44+bank*98.));
-        surface+=vec3(1.,.618,.238)*windowLight*(.61+.22*flicker+.94*pulse);
+        float variation=mist(vec2(az*556.,bank*98.));
+        surface+=vec3(1.,.618,.238)*windowLight*(.61+.22*variation+.94*pulse);
         surface+=vec3(.119,.054,.021)*pulse*exp(-abs(bank-.022)*34.);
-        vec2 gust=vec2(az*115.,bank*68.-time*.23);
-        float smoke=textureLod(harbor,port+vec2((mist(gust)-.5)*.00275,0.),lod+.28).g;
-        surface=mix(surface,vec3(.634,.736,.839),smoke*(.097+.21*mist(gust*2.6)));
+        vec2 gust=vec2(az*115.,bank*68.);
+        float smoke=textureLod(harbor,port,lod).g;
+        surface=mix(surface,vec3(.634,.736,.839),smoke*(.055+.09*mist(gust*2.6)));
       }
       surface+=shoreGlow.rgb*exp(-abs(az-shoreGlow.w)*14.)*.076;
       surface+=vec3(.022,.042,.062)*exp(-abs(p.x-moon.x)*5.8);
@@ -228,10 +225,10 @@ void main(){
       float spread=1.-exp(-d*21.);
       // Capillary ripples are shorter and more densely packed in the distance.
       // The blue channel stores only the integrated light at this azimuth.
-      vec2 flow=vec2(az*68.,log(1.+d*16.)*58.+time*.29);
-      float wind=mist(flow*vec2(.69,.144)+time*.051);
-      float ripple=mist(flow+vec2(wind*1.73,time*.14));
-      float glint=mist(flow*vec2(2.78,1.7)+vec2(time*.11,wind*3.));
+      vec2 flow=vec2(az*68.,log(1.+d*16.)*58.);
+      float wind=mist(flow*vec2(.69,.144));
+      float ripple=mist(flow+vec2(wind*1.73,0.));
+      float glint=mist(flow*vec2(2.78,1.7)+vec2(0.,wind*3.));
       float speck=.54*ripple+.46*glint;
       vec3 lake=mix(vec3(.052,.118,.199),vec3(.224,.397,.59),spread);
       lake+=vec3(.054,.082,.112)*(wind-.37)+vec3(.089,.127,.157)*pow(ripple,5.);
@@ -239,13 +236,13 @@ void main(){
       float moonpath=exp(-abs(p.x-moon.x)*12.)*pow(ripple,3.);
       lake+=vec3(.386,.545,.704)*moonpath*(.64+.46*glint);
       if(harborZone && d<.148){
-        float dx=(speck-.5)*(.006+.026*spread)+.004*(wind-.5);
+        float dx=(speck-.5)*(.003+.009*spread)+.002*(wind-.5);
         float light=textureLod(harbor,vec2(sx+dx,(d*1350.+.5)/192.),lod).b;
         float broken=.087+1.17*smoothstep(.37,.78,speck)*(.4+glint);
         lake+=vec3(1.,.641,.294)*light*broken*exp(-d*31.)*(.96+1.36*pulse);
       }
       // A narrow margin of wind-polished ice gives way to the original snow
-      // mesh. Keep this edge fixed even when the wave field moves.
+      // mesh.
       float inlet=.012*sin(az*21.)+.004*cos(az*42.+1.)+.018*(mist(vec2(az*12.,31.))-.5);
       float frost=smoothstep(.041,.151,d+inlet);
       lake=mix(lake,vec3(.431,.636,.837),frost);

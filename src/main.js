@@ -98,20 +98,21 @@ function init(){
   const {draw,resize,photos,pick,activate}=makeScene(canvas);
   const discovered=new Set();
   const album=setupPictures(photos,()=>{manual();if(inspecting||Math.abs(angle)>.8)reset()});
-  let quality=1;
+  const lockSky=$('lockSky');
   function layout(){
     if(canvas.hidden)return;
     const w=innerWidth||1,h=innerHeight||1;
-    const ratio=Math.min(devicePixelRatio||1,1.7,Math.sqrt(1690000/(w*h)))*quality;
+    // Use a fixed pixel budget so long frames never cause a focus change.
+    const ratio=Math.min(devicePixelRatio||1,2,Math.sqrt(2304000/(w*h)));
     resize(Math.max(1,Math.round(w*ratio)),Math.max(1,Math.round(h*ratio)));
   }
   layout();
   window.addEventListener('resize',layout);
   canvas.addEventListener('webglcontextlost',unavailable);
-  let t=frontTime-dream.duration/1000,angle=-.135,target=-.135,zoom=1,tilt=0,aim=0,desired=1,velocity=0;
+  let t=frontTime-dream.duration/1000,angle=-.135,target=-.135,zoom=1,tilt=0,aim=0,desired=1;
   const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
   let waiting=true,showing=false,sceneReady=false,shake=-30,wind=0;
-  let previous=0,slow=0,frames=0;
+  let previous=0;
   let lastBackdrop=-Infinity;
   const melting=()=>showing;
   const fingers=new Map();
@@ -124,8 +125,9 @@ function init(){
     $('help').hidden=true;$('tips').setAttribute('aria-expanded','false');
   };
   function tour(on){
+    if(touring&&!on)target=angle;
     touring=on;tourSpeed=0;
-    toggle($('orbit'),on,on?'停止环绕':'缓慢环绕雪山');
+    toggle($('orbit'),on,on?'停止环绕':'缓慢环绕水晶球');
     $('orbit').querySelector('span').textContent=on?'停止':'环绕';
   }
   function inspect(on,which=0){
@@ -144,7 +146,7 @@ function init(){
     detail.querySelector('span').textContent=on?'全景':'近看';
     angle=Math.atan2(Math.sin(angle),Math.cos(angle));
     target=on?stop.yaw:-.135;
-    desired=1;aim=0;velocity=0;
+    desired=1;aim=0;
   }
   function choose(delta){
     if(waiting||melting())return;
@@ -170,8 +172,6 @@ function init(){
     const goal=stops[index],u=clamp((t-travel.since)/travel.duration,0,1);
     const f=u*u*(3-2*u);
     for(const key of ['x','y','z','w','h'])view[key]=travel.from[key]*(1-f)+goal[key]*f;
-    const arc=Math.sin(Math.PI*f)*Math.min(2.46,.51+.44*Math.abs(goal.x-travel.from.x));
-    view.h+=arc;view.w+=arc*.79;view.y+=arc*.085;
     view.id=f<.5?travel.from.id:goal.id;
     if(u===1)travel=null;
   }
@@ -203,7 +203,7 @@ function init(){
     bear.classList.add('sent');
     discover('bear',true);
   }
-  window.addEventListener('blur',()=>{stopHold();press=null;fingers.clear();velocity=0});
+  window.addEventListener('blur',()=>{stopHold();press=null;fingers.clear()});
   function show(value){
     showing=value;
     $('controls').hidden=waiting||showing;
@@ -212,7 +212,7 @@ function init(){
     begin.hidden=!waiting;
     document.body.classList.toggle('melting',melting());
     document.body.classList.remove('quiet');
-    if(showing){velocity=0;aim=0;desired=1}
+    if(showing){aim=0;desired=1}
     else {if(!waiting)dream.finish();target=angle;aim=tilt;desired=zoom}
   }
   // A separate full-screen button consumes the opening gesture. A tap over a
@@ -251,7 +251,7 @@ function init(){
     inspect(false);close=0;
     waiting=true;
     t=frontTime-dream.duration/1000;lastBackdrop=-Infinity;
-    angle=target=-.135;zoom=desired=1;tilt=aim=velocity=wind=0;
+    angle=target=-.135;zoom=desired=1;tilt=aim=wind=0;
     begin.earlyTap=null;dream.hold();
     stopHold();nextWish=-1;ignoreClick=false;
     bear.classList.remove('sent');
@@ -266,7 +266,6 @@ function init(){
   function manual(){
     hiddenTips();if(touring)tour(false);
     if(showing)show(false);
-    velocity=0;
   }
   function reset(){
     manual();stopHold();
@@ -338,7 +337,7 @@ function init(){
     if(waiting||melting()||e.button!==0)return;
     canvas.setPointerCapture(e.pointerId);
     manual();press={x:e.clientX,y:e.clientY,stamp:e.timeStamp};
-    fingers.set(e.pointerId,{x:e.clientX,y:e.clientY,t:e.timeStamp});
+    fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     if(fingers.size>1){stopHold();press=null;gap=pinch()}
     else{
       const picked=pick(e.clientX/innerWidth,e.clientY/innerHeight,e.pointerType==='touch');
@@ -362,29 +361,25 @@ function init(){
       return;
     }
     const dx=e.clientX-p.x,dy=e.clientY-p.y;
-    fingers.set(e.pointerId,{x:e.clientX,y:e.clientY,t:e.timeStamp});
+    fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     if(fingers.size>1){
       const distance=pinch();
       desired=clamp(desired*distance/gap,.72,1.67);gap=distance;
     }else{
-      if(press?.bear&&Math.hypot(e.clientX-press.x,e.clientY-press.y)<10)return;
+      if(press&&Math.hypot(e.clientX-press.x,e.clientY-press.y)<(press.bear?10:6))return;
       if(press?.bear)stopHold();
-      const scale=3.36/Math.min(innerWidth,innerHeight);
-      target+=dx*scale;
-      aim=clamp(aim+dy*scale*1.63,-.99,3.02);
-      velocity=clamp(dx*scale*1000/Math.max(10,e.timeStamp-p.t),-1.45,1.45);
-      if(press&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>6)press=null;
+      const scale=(inspecting?.86:2.36)/Math.min(innerWidth,innerHeight);
+      target=angle=clamp(angle+dx*scale,inspecting?stops[index].left:-Infinity,inspecting?stops[index].right:Infinity);
+      aim=tilt=clamp(tilt+dy*scale*1.18,inspecting?-.95:-.99,inspecting?1.82:3.02);
+      press=null;
     }
   });
   function release(e){
-    const point=fingers.get(e.pointerId);if(!point)return;
-    fingers.delete(e.pointerId);
+    if(!fingers.delete(e.pointerId))return;
     if(hold?.id===e.pointerId)stopHold();
-    if(e.timeStamp-point.t>76||e.type!=='pointerup')velocity=0;
     if(press&&e.type==='pointerup'&&(press.bear||e.timeStamp-press.stamp<550)){
       const x=e.clientX/innerWidth,y=e.clientY/innerHeight;
       interact(press.bear?'bear':press.bread?'bread':pick(x,y,e.pointerType==='touch'),x,y);
-      velocity=0;
     }
     press=null;
   }
@@ -405,6 +400,7 @@ function init(){
       return;
     }
     if(e.key==='Escape'&&!$('help').hidden){hiddenTips();return}
+    if(e.target===lockSky&&e.key===' ')return;
     if(e.key==='Escape'&&touring){tour(false);return}
     if(!melting()&&!e.repeat&&!hold&&['BracketLeft','BracketRight'].includes(e.code)){
       e.preventDefault();choose(e.code==='BracketLeft'?-1:1);return;
@@ -454,15 +450,12 @@ function init(){
       if(!calm)activate('greet',0,0,t);
     }
     // Keep the same camera, simulation and renderer during and after the reveal.
-    // Behind the opaque veil the blurred world only needs occasional updates.
+    // Behind the opaque veil the scene only needs occasional updates.
     if(waiting&&sceneReady&&ms-lastBackdrop<80){requestAnimationFrame(tick);return}
     if(waiting)lastBackdrop=ms;
     if(!waiting&&!showing){
-      if(!fingers.size){
-        target+=velocity*dt;velocity*=Math.exp(-5.1*dt);
-      }
       if(touring){
-        tourSpeed+=(.147-tourSpeed)*(1-Math.exp(-dt*1.16));target+=tourSpeed*dt;
+        tourSpeed+=(.055-tourSpeed)*(1-Math.exp(-dt*1.16));target+=tourSpeed*dt;
       }
       if(inspecting){
         travelToStop();
@@ -472,23 +465,17 @@ function init(){
       }
       close=calm?Number(inspecting):close+(Number(inspecting)-close)*(1-Math.exp(-dt*5.7));
       if(Math.abs(Number(inspecting)-close)<.0002)close=Number(inspecting);
-      angle+=clamp((target-angle)*(1-Math.exp(-dt*(fingers.size?25:8))),-dt*2.14,dt*2.14);
+      angle+=calm?target-angle:clamp((target-angle)*(1-Math.exp(-dt*8)),-dt*1.48,dt*1.48);
       tilt+=(aim-tilt)*(1-Math.exp(-dt*10));
       zoom+=(desired-zoom)*(1-Math.exp(-dt*11));
     }
     const elapsed=t-shake;
     const storm=(1-Math.exp(-elapsed*8.3))*Math.exp(-elapsed*.71)*1.72;
     wind+=dt*storm*1.61;
-    draw(calm?frontTime+wind:t,angle,zoom,storm,wind,tilt,.43*storm,-1,null,t,t,close,view);
+    draw(calm?frontTime+wind:t,angle,zoom,storm,wind,tilt,.43*storm,-1,null,t,t,close,view,lockSky.checked);
     if(!sceneReady){
       sceneReady=true;dream.ready();$('cover').hidden=true;
       if(waiting&&begin.earlyTap)start(begin.earlyTap);
-    }
-    frames++;
-    if(frames>15&&dt>.047)slow++;
-    if(frames%84===0&&quality>.68){
-      if(slow>43){quality*=.83;layout()}
-      slow=0;
     }
     requestAnimationFrame(tick);
   }

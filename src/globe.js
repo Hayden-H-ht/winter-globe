@@ -6,7 +6,7 @@ import {winterSky} from './skyshow.js';
 import {wishingStar} from './bearDetails.js';
 import {finish} from './finish.js';
 import * as T from 'three';
-import {Batch,group,resetSeed,shade} from './kit.js';
+import {Batch,group,resetSeed,shade,snow,add} from './kit.js';
 import {fir,Foliage} from './fir.js';
 import {cottage,decorations} from './village.js';
 import {base} from './base.js';
@@ -57,13 +57,20 @@ export function makeScene(canvas,film=null){
   sun(0x81beff,2.16,2,3,-4.81);
   const fill=new T.DirectionalLight(0xb0cfff,.65);fill.position.set(-2,1,4.3);scene.add(fill);
   scene.add(new T.HemisphereLight(0x9bcaff,0x994f75,.412));
-  const crystal=glass(scene,env);snowfield(scene,env);
+  const crystal=glass(scene,env);snowfield(scene,env,Boolean(film));
   const deer=fawnModel(world),photos=keepsakes(world);
-  deer.root.position.set(-.873,-1.116,1.119);deer.root.rotation.y=-.285;
-  const footprint=shade(deer.root,-.019,.018,0,.56,.308,.57);
+  deer.root.position.set(-.821,-1.104,1.049);deer.root.rotation.y=-.365;
+  // Level the snow beneath the three planted hooves on the sloping rim.
+  const contacts=deer.contacts.map(({x,z})=>{
+    const drift=add(deer.root,new T.SphereGeometry(1,24,12),snow,x,-.069,z);
+    drift.scale.set(.123,.076,.099);
+    drift.receiveShadow=true;
+    return shade(deer.root,x,.008,z,.132,.088);
+  });
+  const footprint=shade(deer.root,-.019,.009,0,.56,.308,.57);
   actions.deer=-100;
   photos.ready=Promise.all([photos.ready,finishing.ready,actions.ready,env.horizonReady]);
-  const burst=winterSky(scene,env);
+  const burst=winterSky(scene,env,Boolean(film));
   const starFlight=wishingStar(scene,cam,burst);
   const anchor=new T.Vector3();
   function activate(key,x,y,now=actions.clock){
@@ -118,12 +125,12 @@ export function makeScene(canvas,film=null){
   const bulbs=[[0xffc451,0xff9527,0xffef97],[0x59f2ff,0x798cff,0xbbabff],[0xff3770,0x42ffab,0xffcb68]]
     .map(a=>a.map(c=>new T.Color(c)));
   renderer.shadowMap.needsUpdate=true;
-  let frozen=false;
+  let frozen=false,orbit=0;
   function resize(w,h){
     frozen=false;
     renderer.setSize(w,h,false);crystal.resize(w,h);finishing.resize(w,h);env.aspect.value=cam.aspect=w/h;env.height.value=h;
   }
-  function draw(time,angle=-.13,zoom=1,storm=0,wind=0,tilt=0,flare=0,progress=-1,origin,iceTime=time,clock=time,close=0,focus=stops[0]){
+  function draw(time,angle=-.13,zoom=1,storm=0,wind=0,tilt=0,flare=0,progress=-1,origin,iceTime=time,clock=time,close=0,focus=stops[0],lockSky=false){
     const covered=film&&progress>=0&&progress<film.liveAt;
     if(covered&&frozen){
       finishing.draw(progress,origin,false,iceTime);
@@ -141,10 +148,15 @@ export function makeScene(canvas,film=null){
     home.animate(time,clock,actions.opened);
     gifts.forEach((g,i)=>g.animate(i===actions.box?clock-actions.gift:99));
     for(const d of dials)d.rotor.rotation.z=-Math.PI*2*T.MathUtils.smoothstep(clock-actions.rose,0,1.385);
-    footprint.material.opacity=.567-deer.body.position.y*3.02;
+    const rise=Math.max(0,deer.body.position.y);
+    footprint.material.opacity=.45-rise*2.7;
+    for(const patch of contacts)patch.material.opacity=.68*(1-T.MathUtils.smoothstep(rise,0,.05));
     photos.cards.forEach(({paper,angle},i)=>{paper.rotation.z=angle+.046*Math.sin(time*1.68+i*3.03);paper.rotation.x=.045*Math.cos(time*1.9+i)});
     env.time.value=time;env.pan.value=sin;
-    env.turn.value=angle+.135;env.pitch.value=tilt;
+    // Keep sky projection, village hit targets and fireworks in one frame.
+    // Foreground hit tests always use the true orientation of the camera.
+    orbit=angle+.135;
+    env.turn.value=lockSky?0:orbit;env.pitch.value=lockSky?0:tilt;
     env.storm.value=storm;env.wind.value=wind;env.flare.value=flare;
     animateSnowbank(time);
     // Leave room for the foreground as it comes toward the lens.
@@ -181,7 +193,7 @@ export function makeScene(canvas,film=null){
     renderer.render(scene,cam);finishing.draw(progress,origin,true,iceTime);
   }
   const caster=new T.Raycaster();
-  const deerZone=new T.Sphere(new T.Vector3(-.819,-.63,1.115),.66);
+  const deerZone=new T.Sphere(new T.Vector3(-.77,-.596,1.049),.69);
   // Intersect in depth order, so a prop behind the pedestal stays hidden.
   const zones=[
     ['bear',-2.735,-1.085,-.092,.695],['bear',-2.69,-1.81,.03,.54],
@@ -237,7 +249,7 @@ export function makeScene(canvas,film=null){
         if(!blocked||blocked.distance>=loaf.distance)return 'bread';
         return 'bear';
       }
-      if(touch&&(key==='bear'||!Number.isFinite(range))&&Math.cos(env.turn.value)>.72&&nearLoaf(u,v))return 'bread';
+      if(touch&&(key==='bear'||!Number.isFinite(range))&&Math.cos(orbit)>.72&&nearLoaf(u,v))return 'bread';
     }
     if(!Number.isFinite(range)&&atVillage(env,u,v,touch))return 'shore';
     if(key!=='snow')return key;
@@ -254,7 +266,7 @@ export function makeScene(canvas,film=null){
     for(const dial of dials3D)if(caster.ray.intersectSphere(dial,point)&&point.dot(cam.position)>0){
       offer('rose',cam.position.distanceTo(point));
     }
-    if(caster.ray.intersectsSphere(deerZone)&&Math.cos(env.turn.value-.48)>.15){
+    if(caster.ray.intersectsSphere(deerZone)&&Math.cos(orbit-.48)>.15){
       const touched=caster.intersectObjects(deer.parts,false)[0];
       if(touched)offer('deer',touched.distance);
     }

@@ -10,7 +10,7 @@ const cfg={
   custard:[6600,.015,.0037],
   cap:[4400,.015,.0036],
   cuff:[3300,.012,.0037],
-  fawn:[37300,.0093,.00117],
+  fawn:[37300,.0068,.00105],
   wool:[5200,.006,.0015]
 };
 export function fleeceType(name,part=''){
@@ -66,7 +66,7 @@ export function napGeometry(g,kind,part='',quality=1){
       if(soft&&part.includes('Arm')&&y>1.12)continue;
       if(kind==='fawn'&&part.startsWith('Bramble')&&x>.057){
         // Keep the eyelids and mouth seam free of fibres in close-ups.
-        const eyelid=Math.hypot((Math.abs(z)-.084)/.030,(y-.061)/.037);
+        const eyelid=Math.hypot((Math.abs(z)-.092)/.034,(y-.068)/.040);
         const muzzle=Math.hypot(z/.056,(y-.003)/.048);
         mask*=ramp(eyelid,.98,1.57)*(.074+.926*ramp(muzzle,.86,1.47));
         if(mask<.051)continue;

@@ -69,10 +69,11 @@ export function glass(scene,env){
         vec3 proj=(viewMatrix*vec4(trace,1.)).xyz;
         vec2 screenUV=.5-.5*proj.xy*lens/(vec2(aspect,1.)*proj.z);
         vec2 normal=(viewMatrix*vec4(n,0.)).xy;
-        vec2 bend=(screenUV-uv)*(.481+.336*(1.-f));
-        bend-=normal*(.003+.021*total)/vec2(aspect,1.);
-        vec2 d=bend*(.016+.074*pow(1.-f,2.));
-        vec2 sampleUV=uv+bend;
+        // Limit refraction near the rim so a roof or mountain cannot
+        // stretch into a streak when seen through the curved glass.
+        vec2 bend=(screenUV-uv)*vec2(aspect,1.)*.39-normal*.001;
+        bend*=.004/(.004+length(bend));
+        vec2 sampleUV=uv+bend/vec2(aspect,1.);
         vec3 transmitted=texture2D(sourceGlass,sampleUV).rgb;
         if(f>.31){
           vec2 pixel=1./screen;
@@ -80,10 +81,6 @@ export function glass(scene,env){
           vec3 adjacent=texture2D(sourceGlass,sampleUV-dx).rgb+texture2D(sourceGlass,sampleUV+dx).rgb+
              texture2D(sourceGlass,sampleUV-dy).rgb+texture2D(sourceGlass,sampleUV+dy).rgb;
           transmitted+=clamp(transmitted-adjacent*.25,-.113,.118)*.37;
-        }
-        if(f<.57){
-          transmitted.r=texture2D(sourceGlass,uv+bend+d).r;
-          transmitted.b=texture2D(sourceGlass,uv+bend-d).b;
         }
         vec3 reflected=reflectWorld(reflect(ray,n));
         float fres=.038+.962*pow(1.-f,4.);
@@ -148,10 +145,11 @@ export function flake(c,x,y,r,rot,alpha=1,levels=3){
   }
   c.stroke();c.restore();
 }
-export function snowfield(scene,env){
-  for(let kind=0;kind<4;kind++){
+export function snowfield(scene,env,film=false){
+  // Outside snow layers are reserved for the scripted fly-through.
+  for(const kind of (film?[0,1,2,3]:[1])){
     const interior=kind===1,far=kind===0;
-    const count=[5630,1480,623,22][kind];
+    const count=film?[5630,1480,623,22][kind]:870;
     const positions=[],other=[];
     for(let i=0;i<count;i++){
       positions.push(rand(),rand(),rand());
@@ -177,10 +175,10 @@ export function snowfield(scene,env){
           float r=1.905*sqrt(position.x);
           float a=position.z*6.283+sin(seed*43.+t*.83)*.108+wind*(1.34+seed)+t*.056;
           float margin=sqrt(1.96*1.96-r*r),limit=min(1.102,margin);
-          float f=fract(s-t*(.047+.087*params.y)+storm*.23+wind*.13);
+          float f=fract(s-t*(.026+.047*params.y)+storm*.23+wind*.13);
           p=vec3(r*sin(a),mix(-limit,margin,f),r*cos(a));
           alpha=(.22+.71*seed)*smoothstep(0.,.113,f)*(1.-smoothstep(.9,1.,f));
-          size=(.0063+.016*pow(params.x,3.))*(1.+storm*.39);
+          size=(.0053+.011*pow(params.x,3.))*(1.+storm*.39);
         }else{
           // Cylindrical fields remain continuous across full revolutions.
           float r=kind==0.?mix(6.8,13.,position.z):mix(2.31,6.65,position.z);
