@@ -4,9 +4,11 @@
 
 ## 在线入口
 
-[雪花开场](https://hayden-h-ht.github.io/winter-globe/) · [直接看全景](https://hayden-h-ht.github.io/winter-globe/圣诞水晶球.html#globe) · [湖畔烟花秀](https://hayden-h-ht.github.io/winter-globe/圣诞水晶球.html#fireworks) · [圣诞相片](https://hayden-h-ht.github.io/winter-globe/圣诞水晶球.html#photos) · [近看小鹿](https://hayden-h-ht.github.io/winter-globe/圣诞水晶球.html#deer)
+[雪花开场](https://hayden-h-ht.github.io/winter-globe/) · [轻量模式](https://hayden-h-ht.github.io/winter-globe/?lite=1) · [直接看全景](https://hayden-h-ht.github.io/winter-globe/#globe) · [湖畔烟花秀](https://hayden-h-ht.github.io/winter-globe/#fireworks) · [圣诞相片](https://hayden-h-ht.github.io/winter-globe/#photos) · [近看小鹿](https://hayden-h-ht.github.io/winter-globe/#deer)
 
-默认网址先打开冰霜开场。首页使用轻量壳，开场动画先显示，3D 场景脚本随后延迟下载，低网环境不会先看到空白页。需要完整离线单文件时，下载仓库里的 `圣诞水晶球.html`。
+默认网址先显示冰霜。轻触任意位置或按回车键即可进入雪夜，加载时能放烟花、看相片。雪山、湖面和小鹿准备好后会自动切换到可环看的 3D 场景。若下载失败，可以留在轻量模式，或点「重试」。
+
+轻量模式适合手机和慢速网络。它使用静止的湖畔雪景，只有点「进入 3D」才下载模型。需要完整离线单文件时，下载仓库里的 `圣诞水晶球.html`。
 
 拖动环看雪山、湖面和村庄，松手即停。想让湖岸停在当前角度，可以打开左上角的「？」并勾选「固定远景」。只有点击「环绕」才会自动转动。
 
@@ -31,13 +33,13 @@ npm run dev
 
 ## 主要内容
 
-- 附件参考风格的雪花开场、飘雪、标题和慢速融化
+- 轻触即可开启的雪花、暖光和短暂融化效果
 - 三层立体雪山、沿岸松林、暖灯村落和带镜面倒影的湖面
 - 可点击远岸小屋点亮窗户并发射烟花
 - 轻松熊近景、照片互动、许愿和流星动画
 - 戴雪花针织帽的枕雪眠鹿，轻点会抬头、睁眼、眨眼，再伏下睡去
 
-正式模型采用 [05 枕雪眠鹿](枕雪眠鹿五视图.jpg)。网页内嵌 `src/Snowdrop.glb`，运行时添加绒毛、呼吸和唤醒动作。
+正式模型采用 [05 枕雪眠鹿](枕雪眠鹿五视图.jpg)。离线网页内嵌 `src/Snowdrop.glb`，运行时添加绒毛、呼吸和唤醒动作。
 
 ## 许可说明
 

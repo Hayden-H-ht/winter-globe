@@ -1,3 +1,4 @@
+import {bitmap} from './resources.js';
 import * as T from 'three';
 import {Batch,V,group,add,wire,matte,brass,shiny,texture} from './kit.js';
 import dimples from './photos/05-Dimples.jpg';
@@ -60,10 +61,9 @@ export function keepsakes(world){
     }
   }
   const ready=Promise.all(originals.map(async (url,i)=>{
-    const image=new Image();
-    image.src=url;
-    await image.decode();
+    const image=await bitmap(url);
     replace(i,image);
+    image.close?.();
   }));
   return {ready,cards,replace,originals};
 }

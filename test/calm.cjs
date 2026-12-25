@@ -17,7 +17,8 @@ const file=process.argv[2]||pathToFileURL(path.resolve('圣诞水晶球.html')).
     const load=async id=>{
       await page.goto('about:blank');
       await page.goto(file+'#'+id,{timeout:100000});
-      await page.waitForSelector('#world.ready #scene:visible');
+      await page.waitForSelector('#world.ready #scene[data-engine]:visible');
+      await page.waitForFunction(()=>document.getElementById('cover').hidden);
       assert.equal(await page.locator('#world').evaluate(el=>getComputedStyle(el).filter),'none');
     };
     await load('globe');
@@ -55,9 +56,9 @@ const file=process.argv[2]||pathToFileURL(path.resolve('圣诞水晶球.html')).
     await page.waitForTimeout(4750);
     await stable('Idle horizon');
     await page.mouse.move(124,435);
-    assert.match(await page.getAttribute('#scene','title'),/对岸人家/);
+    await page.waitForSelector('#scene[title*="对岸人家"]',{timeout:1800});
     await page.mouse.move(565,465);
-    assert.match(await page.getAttribute('#scene','title'),/小鹿/);
+    await page.waitForSelector('#scene[title*="小鹿"]',{timeout:1800});
     await page.mouse.click(565,465);
     await page.waitForTimeout(530);
     await stable('Horizon during wake-up');
@@ -91,7 +92,7 @@ const file=process.argv[2]||pathToFileURL(path.resolve('圣诞水晶球.html')).
     console.log('PASS interactive horizon, shore picking, keyboard lock');
     await load('deer');
     await page.mouse.move(690,320);
-    assert.match(await page.getAttribute('#scene','title'),/小鹿/);
+    await page.waitForSelector('#scene[title*="小鹿"]',{timeout:1800});
     assert.equal(await page.textContent('#location'),'枕雪眠鹿');
     await page.screenshot({path:'test/deer-desktop.png'});
     await page.mouse.click(690,320);
@@ -101,7 +102,7 @@ const file=process.argv[2]||pathToFileURL(path.resolve('圣诞水晶球.html')).
     await page.setViewportSize({width:390,height:844});
     await page.waitForTimeout(550);
     await page.mouse.move(201,376);
-    assert.match(await page.getAttribute('#scene','title'),/小鹿/);
+    await page.waitForSelector('#scene[title*="小鹿"]',{timeout:1800});
     await page.screenshot({path:'test/deer-portrait.png'});
     console.log('PASS fawn hit targets in overview and desktop/portrait detail');
     await load('globe');

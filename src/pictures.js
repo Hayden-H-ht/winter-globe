@@ -4,14 +4,15 @@ const saved=JSON.parse(embedded.textContent);
 function read(url){
   const image=new Image();image.src=url;return image.decode().then(()=>image);
 }
-export function setupPictures(photos,onOpen){
+export function setupPictures(onOpen,onChange){
+  const {originals,thumbs,small=thumbs}=JSON.parse(get('catalog').textContent);
   const dialog=get('album'),file=get('pick'),status=get('caption');
   const viewer=get('large');
   const stage=get('photoStage');
   const descriptions=['白色演出服，手持话筒微笑','紫色上衣，向观众挥手','在红色舞台上弹吉他','在彩色钢琴前演唱'];
   let current=0;
   const prints=get('prints');
-  const previews=photos.cards.map((_,index)=>{
+  const previews=thumbs.map((_,index)=>{
     const button=document.createElement('button');
     const preview=document.createElement('img');
     preview.alt='';
@@ -23,15 +24,7 @@ export function setupPictures(photos,onOpen){
   });
   function refreshPrints(){
     previews.forEach((button,i)=>{
-      const map=photos.cards[i].map.image;
-      const thumb=document.createElement('canvas');
-      const scale=126/Math.max(map.width,map.height);
-      thumb.width=Math.max(1,Math.round(map.width*scale));
-      thumb.height=Math.max(1,Math.round(map.height*scale));
-      const ctx=thumb.getContext('2d');
-      ctx.imageSmoothingQuality='high';
-      ctx.drawImage(map,0,0,thumb.width,thumb.height);
-      button.firstElementChild.src=thumb.toDataURL('image/jpeg',.88);
+      button.firstElementChild.src=saved[i]||small[i];
     });
   }
   function zoom(on){
@@ -39,23 +32,31 @@ export function setupPictures(photos,onOpen){
     stage.setAttribute('aria-pressed',String(on));
     stage.setAttribute('aria-label',on?'还原相片':'放大相片');
   }
-  const ready=photos.ready.then(async()=>{
-    for(let i=0;i<4;i++)if(saved[i]){
-      try{photos.replace(i,await read(saved[i]))}catch{saved[i]=null}
-    }
-    refreshPrints();
-  });
+  let revision=0;
   function update(index){
     current=(index+4)%4;
     previews.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===current)));
-    viewer.src=saved[current]||photos.originals[current];
+    const request=++revision;
+    viewer.src=saved[current]||small[current];
+    if(!saved[current]){
+      let full=false;
+      if(small!==thumbs)read(thumbs[current]).then(image=>{
+        if(!full&&revision===request)viewer.src=image.src;
+      }).catch(()=>{});
+      // Leave the small copy on screen if an original is slow or unreachable.
+      read(originals[current]).then(image=>{
+        full=true;
+        if(revision===request)viewer.src=image.src;
+      }).catch(()=>{
+        if(revision===request)status.textContent='原图暂时无法加载，正在显示预览。';
+      });
+    }
     viewer.alt=saved[current]?'我的相片 '+(current+1):descriptions[current];
     get('counter').textContent=(current+1)+' / 4';
     status.textContent='点相片放大，左右滑动切换。';
   }
   function open(i){
-    onOpen();zoom(false);update(i);dialog.showModal();
-    ready.then(()=>update(current));
+    onOpen();refreshPrints();zoom(false);update(i);dialog.showModal();
   }
   get('pictures').onclick=()=>open(0);
   get('closeAlbum').onclick=()=>dialog.close();
@@ -98,14 +99,21 @@ export function setupPictures(photos,onOpen){
     file.value='';
     const start=current;
     let count=0;
-    await ready;
     try{
       for(let j=0;j<files.length;j++){
         const url=URL.createObjectURL(files[j]);
         try{
           const i=(start+j)%4;
-          photos.replace(i,await read(url));
-          saved[i]=photos.cards[i].map.image.toDataURL('image/jpeg',.94);
+          const image=await read(url);
+          const canvas=document.createElement('canvas');
+          const scale=Math.min(1,1280/Math.max(image.naturalWidth,image.naturalHeight));
+          canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+          canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+          const ctx=canvas.getContext('2d');
+          ctx.imageSmoothingQuality='high';
+          ctx.drawImage(image,0,0,canvas.width,canvas.height);
+          saved[i]=canvas.toDataURL('image/jpeg',.94);
+          onChange(i,saved[i]);
           count++;
         }finally{URL.revokeObjectURL(url)}
       }
@@ -113,7 +121,19 @@ export function setupPictures(photos,onOpen){
       status.textContent='已替换 '+count+' 张。保存网页即可保留照片。';
     }catch{update(start);status.textContent='有照片未能打开，请换用 JPG、PNG 或 WebP。'}
   });
-  get('save').onclick=()=>{
+  function standalone(){
+    // The network version has external meshes. Save from the self-contained
+    // page instead, without ever uploading the visitor's replacement photos.
+    const url=get('engine').dataset.url;
+    if(url)return fetch('圣诞水晶球.html'+new URL(url,location.href).search)
+      .then(response=>{
+        if(!response.ok)throw Error('offline page unavailable');
+        return response.text();
+      }).then(source=>{
+        const marker='<script id="myPhotos" type="application/json">[]</script>';
+        if(!source.includes(marker))throw Error('offline page missing');
+        return source.replace(marker,()=>marker.replace('[]',JSON.stringify(saved)));
+      });
     const html=document.documentElement.cloneNode(true);
     html.querySelector('#myPhotos').textContent=JSON.stringify(saved);
     html.querySelector('#large').removeAttribute('src');
@@ -129,11 +149,13 @@ export function setupPictures(photos,onOpen){
     html.querySelector('#world').className='is-intro';
     const intro=html.querySelector('#intro-overlay');
     intro.hidden=false;intro.className='waiting-surface';intro.removeAttribute('style');
-    html.querySelector('#reveal-flash').className='';
+    html.querySelector('body').className='postcard';
+    html.querySelector('#rendered')?.remove();
+    html.querySelector('#arrival').hidden=true;
+    html.querySelector('#retry').hidden=true;
+    html.querySelector('#save').disabled=false;
     html.querySelector('#scene').hidden=false;
-    html.querySelector('#failure').hidden=true;
-    html.querySelector('#still').removeAttribute('src');
-    html.querySelector('#cover source').removeAttribute('srcset');
+    html.querySelector('#cover').className='';
     html.querySelector('#cover').hidden=false;
     html.querySelector('#still').hidden=false;
     html.querySelector('#controls').hidden=true;
@@ -168,11 +190,20 @@ export function setupPictures(photos,onOpen){
     html.querySelector('#full').setAttribute('aria-label','全屏');
     html.querySelector('#full').title='全屏';
     html.querySelector('#full').hidden=false;
-    const link=document.createElement('a');
-    const blob=new Blob(['<!doctype html>\n',html.outerHTML],{type:'text/html;charset=utf-8'});
-    link.href=URL.createObjectURL(blob);link.download='我的圣诞水晶球.html';link.click();
-    setTimeout(()=>URL.revokeObjectURL(link.href),8000);
-    status.textContent='下载的网页里包含所选照片，打开即可观看。';
+    return '<!doctype html>\n'+html.outerHTML;
+  }
+  get('save').onclick=async()=>{
+    get('save').disabled=true;
+    status.textContent='正在准备离线网页，请稍候…';
+    try{
+      const source=await standalone();
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(new Blob([source],{type:'text/html;charset=utf-8'}));
+      link.download='我的圣诞水晶球.html';link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),8000);
+      status.textContent='下载的网页里包含所选照片，打开即可观看。';
+    }catch{status.textContent='离线网页下载失败，请在网络恢复后再试。'}
+    finally{get('save').disabled=false}
   };
-  return {open,dialog,ready};
+  return {open,dialog,saved};
 }

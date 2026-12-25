@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {model,compact} from './resources.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import file from '../Rilakkuma-Winter.glb';
 import {add,group,star,light,V} from './kit.js';
@@ -98,7 +98,7 @@ function prepare(root,loafHits,plushHits,fibres){
     for(const part of parts)parent.remove(part);
     const ob=add(parent,g,mat);
     if(!bread)plushHits.push(ob);
-    if(nap)addFleece(ob,nap,part,fibres,matchMedia('(pointer:coarse)').matches?.22:1);
+    if(nap)addFleece(ob,nap,part,fibres,compact?.22:1);
     if(bread)loafHits.push(ob);
   }
 }
@@ -109,7 +109,7 @@ export function rilakkuma(parent,x,y,z){
   const joints={},target=new T.Quaternion(),scale=V();
   const fibres=[];let quality=-1;
   const loafHits=[],plushHits=[];
-  const ready=new GLTFLoader().parseAsync(file.buffer,'').then(({scene})=>{
+  const ready=model(file).then(({scene})=>{
     prepare(scene,loafHits,plushHits,fibres);
     base.add(scene);
     scene.scale.setScalar(5.26);

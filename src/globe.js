@@ -1,3 +1,4 @@
+import {compact} from './resources.js';
 import {fawnModel} from './fawn.js';
 import {stops} from './views.js';
 import {keepsakes} from './keepsakes.js';
@@ -15,7 +16,7 @@ import {glass,snowfield} from './crystal.js';
 import grasp from '../plush/grip.json' with {type:'json'};
 
 export function makeScene(canvas,film=null){
-  const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
+  const renderer=new T.WebGLRenderer({canvas,antialias:!!film||!compact,alpha:false,powerPreference:'high-performance'});
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate=false;
@@ -53,7 +54,8 @@ export function makeScene(canvas,film=null){
   const key=sun(0xd2eaff,1.78,-3,6,4.2);
   key.castShadow=true;
   Object.assign(key.shadow.camera,{near:.7,far:14,top:2.96,bottom:-3.15,left:-3,right:3});
-  key.shadow.mapSize.set(2048,2048);key.shadow.normalBias=.012;key.shadow.bias=-.00025;key.shadow.radius=3;
+  const shadowSize=!film&&compact?1024:2048;
+  key.shadow.mapSize.set(shadowSize,shadowSize);key.shadow.normalBias=.012;key.shadow.bias=-.00025;key.shadow.radius=3;
   sun(0x81beff,2.16,2,3,-4.81);
   const fill=new T.DirectionalLight(0xb0cfff,.65);fill.position.set(-2,1,4.3);scene.add(fill);
   scene.add(new T.HemisphereLight(0x9bcaff,0x994f75,.412));
@@ -135,7 +137,9 @@ export function makeScene(canvas,film=null){
     .map(a=>a.map(c=>new T.Color(c)));
   renderer.shadowMap.needsUpdate=true;
   let frozen=false,orbit=0;
-  function resize(w,h){
+  let pixelRatio=1;
+  function resize(w,h,ratio=1){
+    pixelRatio=ratio;
     frozen=false;
     renderer.setSize(w,h,false);crystal.resize(w,h);finishing.resize(w,h);env.aspect.value=cam.aspect=w/h;env.height.value=h;
   }
@@ -234,7 +238,7 @@ export function makeScene(canvas,film=null){
     if(!grip)return false;
     loafTip.copy(tip).applyMatrix4(grip.matrixWorld).project(cam);
     loafBase.copy(baseEnd).applyMatrix4(grip.matrixWorld).project(cam);
-    const w=canvas.clientWidth||canvas.width,h=canvas.clientHeight||canvas.height;
+    const w=canvas.clientWidth||canvas.width/pixelRatio,h=canvas.clientHeight||canvas.height/pixelRatio;
     const dx=(loafTip.x-loafBase.x)*w*.5,dy=(loafTip.y-loafBase.y)*h*.5;
     pointer.set((u-.5-loafBase.x*.5)*w,(.5-v-loafBase.y*.5)*h);
     const f=T.MathUtils.clamp((pointer.x*dx+pointer.y*dy)/Math.max(1,dx*dx+dy*dy),0,1);

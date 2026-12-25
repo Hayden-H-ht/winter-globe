@@ -1,6 +1,5 @@
 import * as T from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import {model,compact} from './resources.js';
 import file from './Snowdrop.glb';
 import {addFleece,combed} from './fleece.js';
 
@@ -8,9 +7,6 @@ import {addFleece,combed} from './fleece.js';
 // Keep a lighter strand count on phones and small-memory devices, where the
 // opening should remain responsive. The close-up still uses the same mesh and
 // materials, only with fewer generated fibres.
-const fleeceQuality=typeof navigator==='undefined'?1:
-  (matchMedia('(pointer:coarse)').matches||((navigator.deviceMemory||8)<=4)? .22:1);
-
 function yarn(source,part,painted){
   if(part.startsWith('EyeLight'))return new T.MeshBasicMaterial({color:0xfff8e8});
   const enamel=part.startsWith('Iris')||source.name==='Nose';
@@ -47,7 +43,8 @@ export function fawnModel(parent){
   const rest=new T.Quaternion(),look=new T.Quaternion(),hinge=new T.Vector3();
   const z=new T.Vector3(0,0,1),y=new T.Vector3(0,1,0);
   let head,body;
-  const ready=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(file.buffer,'').then(({scene})=>{
+  const fleeceQuality=compact||(globalThis.navigator?.deviceMemory||8)<=4?.22:1;
+  const ready=model(file).then(({scene})=>{
     scene.scale.set(.446,.446,-.446);
     scene.position.y=-.028;
     root.add(scene);

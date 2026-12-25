@@ -61,7 +61,8 @@ export function wire(parent,coords,radius,c,mat=brass,segments=40,closed=false){
   return add(parent,new T.TubeGeometry(curve,segments,radius,6,closed),m);
 }
 export function texture(w,h,paint){
-  const cn=document.createElement('canvas');cn.width=w;cn.height=h;
+  const cn=typeof document==='undefined'?new OffscreenCanvas(w,h):document.createElement('canvas');
+  cn.width=w;cn.height=h;
   paint(cn.getContext('2d'),w,h);
   const tex=new T.CanvasTexture(cn);tex.colorSpace=T.SRGBColorSpace;
   tex.anisotropy=4;

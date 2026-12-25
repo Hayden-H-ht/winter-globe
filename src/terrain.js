@@ -1,3 +1,4 @@
+import {bitmap} from './resources.js';
 import * as T from 'three';
 import heights from './relief.png';
 import snow from './crags.jpg';
@@ -23,8 +24,11 @@ function strip(far,near,cols,rows){
 }
 
 export async function ranges(scene){
-  const loader=new T.TextureLoader();
-  const [elevation,stone]=await Promise.all([heights,snow].map(url=>loader.loadAsync(url)));
+  const [elevation,stone]=await Promise.all([heights,snow].map(async url=>{
+    const texture=new T.Texture(await bitmap(url,true));
+    texture.needsUpdate=true;
+    return texture;
+  }));
   for(const texture of [elevation,stone]){
     texture.flipY=false;
     texture.colorSpace=T.NoColorSpace;

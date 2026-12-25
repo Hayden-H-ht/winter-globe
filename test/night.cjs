@@ -17,13 +17,15 @@ const executablePath=['C:/Program Files/Google/Chrome/Application/chrome.exe',
     async function load(id){
       await page.goto('about:blank');
       await page.goto(file+'#'+id,{timeout:120000});
-      await page.waitForSelector('#world.ready #scene:visible');
+      await page.waitForSelector('#world.ready #scene[data-engine]:visible');
+      await page.waitForFunction(()=>document.getElementById('cover').hidden);
       await page.waitForSelector('#cover',{state:'hidden'});
       await page.waitForTimeout(370);
     }
     const sky=page.locator('#sky'),styles=page.locator('#fireworkStyles button');
     const album=page.locator('#album'),prints=page.locator('#prints button');
     async function active(value){
+      await page.waitForSelector('#sky[aria-pressed='+value+']',{state:'attached',timeout:1800});
       assert.equal(await sky.getAttribute('aria-pressed'),String(value));
       assert.equal(await styles.first().isVisible(),value);
     }
@@ -84,7 +86,7 @@ const executablePath=['C:/Program Files/Google/Chrome/Application/chrome.exe',
     await page.waitForTimeout(1200);
     await compare(resting,'Scenery restored after stop',false);
     await page.mouse.move(1080,170);
-    assert.match(await page.getAttribute('#scene','title'),/爱心/);
+    await page.waitForSelector('#scene[title*="爱心"]',{timeout:1800});
     await page.mouse.down();
     await page.waitForSelector('#sky[aria-pressed=true]',{timeout:3500});
     await page.mouse.up();
@@ -98,17 +100,24 @@ const executablePath=['C:/Program Files/Google/Chrome/Application/chrome.exe',
     async function checkPhoto(i){
       await album.waitFor({state:'visible',timeout:5000});
       const photo=page.locator('#large');
+      await page.waitForFunction(()=>document.querySelector('#large').naturalWidth>1000);
       await photo.evaluate(img=>img.decode());
       assert.equal(await page.textContent('#counter'),(i+1)+' / 4');
       assert.equal(await prints.count(),4);
       assert.equal(await prints.nth(i).getAttribute('aria-pressed'),'true');
-      const data=await photo.getAttribute('src');
+      const data=await photo.evaluate(async img=>{
+        if(img.src.startsWith('data:'))return img.src;
+        const blob=await (await fetch(img.src)).blob();
+        return new Promise(resolve=>{
+          const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsDataURL(blob);
+        });
+      });
       assert(Buffer.from(data.split(',')[1],'base64').equals(fs.readFileSync('src/photos/'+originals[i]+'.jpg')),originals[i]);
       assert(await photo.evaluate(img=>img.naturalWidth>1000&&img.naturalHeight>1000));
     }
     const card=async(i,x,y)=>{
       await page.mouse.move(x,y);
-      assert.match(await page.getAttribute('#scene','title'),/相片/);
+      await page.waitForSelector('#scene[title*="相片"]',{timeout:1800});
       await page.mouse.click(x,y);
       await checkPhoto(i);
       await page.click('#closeAlbum');
