@@ -1,7 +1,8 @@
-// Build the cylindrical night panorama. The elevation buffer is rendered
-// offline so orbiting the globe only requires two texture samples per pixel.
+// Build the original cylindrical panorama or use --terrain to bake height
+// and material maps for the three 3D mountain ranges.
 // From project root: g++ -O3 -std=c++17 -fopenmp tools/alpine.cpp -o tools/alpine.exe -ljpeg -lpng
-// Run ../tools/alpine.exe inside src/ to regenerate the three atlas files and villages.json.
+// Run ../tools/alpine.exe --terrain inside src/ to update relief.png and crags.jpg.
+// Without arguments, regenerates the legacy atlases and villages.json.
 #include <cstdint>
 #include <cmath>
 #include <algorithm>
@@ -73,7 +74,12 @@ float mountains(float x,float z,int layer){
  float alt=range*.66f+.31f*base+.407f*spires-.32f;
  return alt;
 }
-void peaks(int layer){
+// Keep a top-down map for each range. Horizontal samples run around the
+// lake, vertical samples run down the mountain towards the viewer.
+constexpr int columns=W/4,rows=128,sw=2*columns,sh=3*rows;
+vector<uint8_t> elevation,stoneColor;
+uint8_t byteValue(float);
+void peaks(int layer,bool terrain){
  const int D=964;
  vector<float> field(W*D);
  #pragma omp parallel for schedule(dynamic,16)
@@ -102,17 +108,9 @@ void peaks(int layer){
      line=max(line,alt)-.61f;
    }
  }
- #pragma omp parallel for
- for(int x=0;x<W;x++){
-   int last=0,lit=0;
-   int tilt=wrap(x-1)*D,right=wrap(x+1)*D;
-   float horizon=-1,prev=0;
-   for(int z=D-2;z>3;z--){
-     int p=x*D+z;
+ auto rock=[&](int x,int z){
+     int p=x*D+z,tilt=wrap(x-1)*D,right=wrap(x+1)*D;
      float alt=field[p];
-     if(alt<=prev)continue;
-     int until=clamp(int(alt+.5f),0,H-1);
-     if(until<=last)continue;
      float dx=(field[right+z]-field[tilt+z])*.5f;
      float dz=(field[p+1]-field[p-1])*.5f;
      float slope=dx*dx+dz*dz,ny=1.f/sqrtf(1+slope);
@@ -135,6 +133,38 @@ void peaks(int layer){
      col=mix(col,RGB{105,147,201},fog);
      col=mix(col,RGB{85,123,170},(1-high)*.88f);
      col=col+RGB{35,39,40}*((1-high)*(.55f+.55f*perlin(x*.007f,z*.006f)));
+     return col;
+ };
+ if(terrain){
+   #pragma omp parallel for
+   for(int j=0;j<sh;j++){
+     int z=2+int((D-5)*(j+.5f)/sh);
+     for(int i=0;i<sw;i++){
+       RGB color=rock(2*i,z);
+       int idx=((layer*sh+j)*sw+i)*3;
+       for(float f:{color.r,color.g,color.b})stoneColor[idx++]=byteValue(f);
+     }
+   }
+   for(int j=0;j<rows;j++){
+     int z=2+int((D-5.f)*j/(rows-1));
+     for(int i=0;i<columns;i++){
+       float v=field[4*i*D+z];
+       elevation[(layer*rows+j)*columns+i]=byteValue(v/3.16f);
+     }
+   }
+   return;
+ }
+ #pragma omp parallel for
+ for(int x=0;x<W;x++){
+   int last=0;
+   float prev=0;
+   for(int z=D-2;z>3;z--){
+     int p=x*D+z;
+     float alt=field[p];
+     if(alt<=prev)continue;
+     int until=clamp(int(alt+.5f),0,H-1);
+     if(until<=last)continue;
+     RGB col=rock(x,z);
      for(int y=last;y<until;y++)image[x][y]=col;
      last=until;prev=alt;
    }
@@ -457,8 +487,32 @@ void pngFile(const char *path,int w,int h,int format,const vector<uint8_t>& data
  }
 }
 uint8_t byteValue(float f){return uint8_t(clamp(f+.5f,0.f,255.f));}
-int main(){
- for(int layer=0;layer<3;layer++)peaks(layer);
+int main(int argc,char** argv){
+ bool terrain=argc==2 && string(argv[1])=="--terrain";
+ if(terrain){
+   elevation.resize(columns*rows*3);
+   stoneColor.resize(sw*sh*3*3);
+ }
+ for(int layer=0;layer<3;layer++)peaks(layer,terrain);
+ if(terrain){
+   pngFile("relief.png",columns,rows*3,PNG_FORMAT_GRAY,elevation);
+   auto *fp=fopen("crags.jpg","wb");
+   if(!fp){perror("crags.jpg");return 1;}
+   jpeg_compress_struct jpeg{};jpeg_error_mgr error{};
+   jpeg.err=jpeg_std_error(&error);jpeg_create_compress(&jpeg);
+   jpeg_stdio_dest(&jpeg,fp);
+   jpeg.image_width=sw;jpeg.image_height=sh*3;
+   jpeg.input_components=3;jpeg.in_color_space=JCS_RGB;
+   jpeg_set_defaults(&jpeg);jpeg_set_quality(&jpeg,89,TRUE);
+   jpeg.optimize_coding=TRUE;
+   jpeg_start_compress(&jpeg,TRUE);
+   for(int y=0;y<sh*3;y++){
+     JSAMPROW row=stoneColor.data()+y*sw*3;
+     jpeg_write_scanlines(&jpeg,&row,1);
+   }
+   jpeg_finish_compress(&jpeg);jpeg_destroy_compress(&jpeg);fclose(fp);
+   return 0;
+ }
  woods();village();
  FILE* fp=fopen("chain.jpg","wb");
  if(!fp){perror("chain.jpg");return 1;}

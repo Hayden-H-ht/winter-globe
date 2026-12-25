@@ -5,12 +5,14 @@ export async function bundle(entry){
  return js.replace(/<\/script/gi,'<\\/script');
 }
 export async function buildPage(){
- // The independently animated veil paints before the model and atlas bundle is parsed.
+ // The independently animated veil paints before the model and terrain bundle is parsed.
  const opening=fs.readFileSync('src/dream.js','utf8');
  const src=fs.readFileSync('src/shell.html','utf8')
    .replace('<!-- opening -->',()=>'<script>\n'+opening+'\n</script>');
  const js=await bundle('src/main.js');
- const license=fs.readFileSync(new URL('../LICENSE',import.meta.resolve('three')),'utf8');
+ // Keep both MIT notices in the standalone page when stripping bundle comments.
+ const license=fs.readFileSync(new URL('../LICENSE',import.meta.resolve('three')),'utf8')
+   .replace('three.js authors','three.js authors\nCopyright (C) 2016-2024, by Arseny Kapoulkine (meshoptimizer)');
  return src.replace('<!-- main -->',()=>'<script>/*\n'+license+'\n*/\n'+js+'</script>');
 }
 if(process.argv[1]?.endsWith('build.js')){

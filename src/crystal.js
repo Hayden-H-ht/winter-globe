@@ -32,7 +32,8 @@ export function glass(scene,env){
       varying vec3 wp,N;
       uniform float time,pan,flare,lens,aspect;
       uniform vec2 screen;
-      uniform sampler2D sourceGlass,chain,ridgeline;
+      uniform sampler2D sourceGlass;
+      uniform samplerCube alpineMirror;
       float square(float a){return a*a;}
       float lobes(vec2 p,vec2 center,vec2 width,float a){
         float c=cos(a),s=sin(a);
@@ -41,14 +42,11 @@ export function glass(scene,env){
       }
       vec3 reflectWorld(vec3 d){
         float angle=atan(d.x,-d.z)+.135;
-        float u=fract(.5+angle/6.2831853)*2.;
-        vec2 st=vec2((16.+8160.*fract(u))/8192.,
-          .5*(floor(u)+clamp(1.-abs(d.y)*2.49,.007,.99)));
-        float alpha=textureLod(ridgeline,st,2.9).r;
-        vec3 ridge=textureLod(chain,st,2.9).rgb;
+        vec3 dir=vec3(d.x*cos(.135)-d.z*sin(.135),d.y,d.z*cos(.135)+d.x*sin(.135));
+        vec4 ridge=textureLod(alpineMirror,dir,1.35);
         vec3 sky=mix(vec3(.195,.338,.557),vec3(.055,.114,.243),smoothstep(.03,.75,d.y));
         sky+=vec3(.087,.391,.325)*exp(-abs(d.y-.44-.14*sin(8.*angle)-.06*sin(18.*angle))*7.);
-        sky=mix(sky,ridge,alpha);
+        sky=sky*(1.-ridge.a)+ridge.rgb;
         return mix(sky,vec3(.52,.739,.979),smoothstep(.014,.28,-d.y));
       }
       void main(){

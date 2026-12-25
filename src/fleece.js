@@ -10,7 +10,8 @@ const cfg={
   custard:[6600,.015,.0037],
   cap:[4400,.015,.0036],
   cuff:[3300,.012,.0037],
-  fawn:[37300,.0068,.00105],
+  fawn:[15400,.015,.00235],
+  pom:[32000,.031,.0036],
   wool:[5200,.006,.0015]
 };
 export function fleeceType(name,part=''){
@@ -62,12 +63,12 @@ export function napGeometry(g,kind,part='',quality=1){
         ao*=.74+.26*ramp(muzzle,.98,1.27);
         if(eye<.109||muzzle<.92)continue;
       }
-      if(part.includes('Body')&&y>.5)continue;
+      if(soft&&part.includes('Body')&&y>.5)continue;
       if(soft&&part.includes('Arm')&&y>1.12)continue;
-      if(kind==='fawn'&&part.startsWith('Bramble')&&x>.057){
+      if(kind==='fawn'&&part.startsWith('Head')&&x>.12){
         // Keep the eyelids and mouth seam free of fibres in close-ups.
-        const eyelid=Math.hypot((Math.abs(z)-.092)/.034,(y-.068)/.040);
-        const muzzle=Math.hypot(z/.056,(y-.003)/.048);
+        const eyelid=Math.hypot((Math.abs(z)-.282)/.095,(y+.009)/.092);
+        const muzzle=Math.hypot(z/.165,(y+.13)/.128);
         mask*=ramp(eyelid,.98,1.57)*(.074+.926*ramp(muzzle,.86,1.47));
         if(mask<.051)continue;
       }
@@ -105,9 +106,9 @@ export function napGeometry(g,kind,part='',quality=1){
         rgb[offset+2]=Math.min(255,(soft?94+28*lum:142)*lum);
       }
       if(kind==='fawn'&&g.attributes.color){
-        const color=g.attributes.color.array;
+        const color=g.attributes.color;
         for(let channel=0;channel<3;channel++){
-          const shade=color[3*A+channel]*(1-l-h)+color[3*B+channel]*l+color[3*C+channel]*h;
+          const shade=color.getComponent(A,channel)*(1-l-h)+color.getComponent(B,channel)*l+color.getComponent(C,channel)*h;
           for(let j=0;j<5;j++){
             const at=off+3*j+channel;
             rgb[at]=Math.min(255,rgb[at]*shade*(.82+j*.099));

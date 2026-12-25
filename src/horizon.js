@@ -1,19 +1,7 @@
 import * as T from 'three';
-import range from './chain.jpg';
-import ridge from './ridgeline.png';
-import harbor from './harbor.png';
 
-// Rows are opposite half-circles of the same 16,320 px panorama. Sixteen
-// pixels overlap each end, so even the lower mip levels have a valid edge.
+// Static star field, polar lights and lunar relief above the 3D landscape.
 export function horizon(env){
-  const loader=new T.TextureLoader();
-  const ready=[['chain',range],['ridgeline',ridge],['harbor',harbor]].map(async ([key,url])=>{
-    const uniform=env[key]={value:null};
-    const map=await loader.loadAsync(url);
-    map.flipY=false;
-    map.colorSpace=T.NoColorSpace;
-    uniform.value=map;
-  });
   // A private noise lookup keeps this independent of object placement.
   let state=919335;
   const random=()=>((state=Math.imul(state,1664525)+1013904223)>>>0)/4294967296;
@@ -70,7 +58,6 @@ export function horizon(env){
   env.lunar={value:moon};
   env.moon={value:new T.Vector4()};
   env.phase={value:.94};
-  return Promise.all(ready);
 }
 
 export function skyProjection(env,actions){
@@ -91,14 +78,11 @@ export function skyProjection(env,actions){
 
 export const skyShader=`
 varying vec2 v;
-uniform float aspect,turn,pitch,flare,phase,height,clock;
+uniform float aspect,turn,pitch,phase,height;
 uniform float waterline;
-uniform vec4 shoreGlow;
-uniform vec2 wake;
 uniform vec3 lampTint;
 uniform vec4 moon;
-uniform sampler2D chain,ridgeline,lunar,skyNoise,harbor;
-const float TAU=6.28318530718;
+uniform sampler2D lunar,skyNoise;
 float mist(vec2 uv){return texture2D(skyNoise,(uv+.5)/256.).r;}
 float veils(vec2 p){
   mat2 r=mat2(1.62,1.20,-1.20,1.62);
@@ -157,11 +141,6 @@ vec3 moonlight(vec3 col,vec2 p){
   return col;
 }
 
-vec4 mountains(float az,float y,float lod){
-  float u=fract(az/TAU+.5)*2.;
-  vec2 uv=vec2((16.+8160.*fract(u))/8192.,(floor(u)+clamp(1.-y*1480./768.,.005,.996))*.5);
-  return vec4(textureLod(chain,uv,lod).rgb,textureLod(ridgeline,uv,lod).r);
-}
 void main(){
   vec2 p=vec2((v.x-.5)*aspect,v.y);
   float angle=atan(.57*p.x/moon.w);
@@ -169,7 +148,6 @@ void main(){
   az=atan(sin(az),cos(az));
   float y=p.y-pitch*.032;
   float horizon=waterline-pitch*.032;
-  float bank=(p.y-waterline)/moon.w;
   vec2 plane=vec2(az*1.75,y);
   float milky=exp(-abs(y-.82-.305*cos(az*4.-.92))*9.);
   float cloud=veils(vec2(az*7.,y*5.6));
@@ -182,75 +160,5 @@ void main(){
   float atmosphericHaze=exp(-abs(y-(horizon+.061))*30.);
   col=mix(col,vec3(.105,.205,.286),atmosphericHaze*.12);
   col=moonlight(col,p);
-  // The lower slopes remain fully opaque all the way to the quays.
-  // The atlas contains two overlapping halves. Explicit LOD avoids a
-  // derivative discontinuity where they join in the centre of the frame.
-  float lod=clamp(log2(1460./(height*moon.w))-.22,0.,4.);
-  if(bank<.53){
-    float sx=(az*16320./TAU+.5)/3072.+.5;
-    float line=bank*1480.;
-    float heave=1.8*sin(az*19.)+1.1*sin(53.*az+1.)+.8*cos(89.*az);
-    float depth=(heave-line)/1480.;
-    float shoreWidth=1.26/(height*moon.w);
-    bool harborZone=abs(az)<.573;
-    float pulse=0.;
-    if(harborZone){
-      float k=clock-wake.y-abs(az-wake.x)*4.7;
-      pulse=smoothstep(0.,.47,k)*(1.-smoothstep(1.35,3.9,k))*exp(-abs(az-wake.x)*4.6);
-    }
-    vec3 land=vec3(.05,.12,.21);
-    if(depth<shoreWidth){
-      vec4 rock=mountains(az,bank,lod);
-      float fog=.029+.074*exp(-abs(bank-.116)*15.);
-      vec3 surface=mix(rock.rgb*vec3(.853,.876,.918),vec3(.37,.493,.654),fog);
-      // Lit windows and smoke are registered to their individual houses.
-      // Use fixed coordinates for both the smoke and reflected light.
-      if(harborZone && line<190.){
-        vec2 port=vec2(sx,(line+.5)/192.);
-        float windowLight=textureLod(harbor,port,lod).r;
-        float variation=mist(vec2(az*556.,bank*98.));
-        surface+=vec3(1.,.618,.238)*windowLight*(.61+.22*variation+.94*pulse);
-        surface+=vec3(.119,.054,.021)*pulse*exp(-abs(bank-.022)*34.);
-        vec2 gust=vec2(az*115.,bank*68.);
-        float smoke=textureLod(harbor,port,lod).g;
-        surface=mix(surface,vec3(.634,.736,.839),smoke*(.055+.09*mist(gust*2.6)));
-      }
-      surface+=shoreGlow.rgb*exp(-abs(az-shoreGlow.w)*14.)*.076;
-      surface+=vec3(.022,.042,.062)*exp(-abs(p.x-moon.x)*5.8);
-      land=mix(col,surface,rock.a);
-    }
-    col=land;
-    if(depth> -shoreWidth){
-      float d=max(depth,0.);
-      float spread=1.-exp(-d*21.);
-      // Capillary ripples are shorter and more densely packed in the distance.
-      // The blue channel stores only the integrated light at this azimuth.
-      vec2 flow=vec2(az*68.,log(1.+d*16.)*58.);
-      float wind=mist(flow*vec2(.69,.144));
-      float ripple=mist(flow+vec2(wind*1.73,0.));
-      float glint=mist(flow*vec2(2.78,1.7)+vec2(0.,wind*3.));
-      float speck=.54*ripple+.46*glint;
-      vec3 lake=mix(vec3(.052,.118,.199),vec3(.224,.397,.59),spread);
-      lake+=vec3(.054,.082,.112)*(wind-.37)+vec3(.089,.127,.157)*pow(ripple,5.);
-      lake+=shoreGlow.rgb*exp(-abs(az-shoreGlow.w)*28.)*pow(speck,3.)*.89;
-      float moonpath=exp(-abs(p.x-moon.x)*12.)*pow(ripple,3.);
-      lake+=vec3(.386,.545,.704)*moonpath*(.64+.46*glint);
-      if(harborZone && d<.148){
-        float dx=(speck-.5)*(.003+.009*spread)+.002*(wind-.5);
-        float light=textureLod(harbor,vec2(sx+dx,(d*1350.+.5)/192.),lod).b;
-        float broken=.087+1.17*smoothstep(.37,.78,speck)*(.4+glint);
-        lake+=vec3(1.,.641,.294)*light*broken*exp(-d*31.)*(.96+1.36*pulse);
-      }
-      // A narrow margin of wind-polished ice gives way to the original snow
-      // mesh.
-      float inlet=.012*sin(az*21.)+.004*cos(az*42.+1.)+.018*(mist(vec2(az*12.,31.))-.5);
-      float frost=smoothstep(.041,.151,d+inlet);
-      lake=mix(lake,vec3(.431,.636,.837),frost);
-      col=mix(land,lake,smoothstep(-shoreWidth,shoreWidth,depth));
-    }
-  }
-  col+=vec3(.216,.109,.07)*flare*exp(-dot(p-vec2(-.29,.29),p-vec2(-.29,.29))*7.);
-  col*=1.-.223*smoothstep(.45,1.24,length(p-vec2(0.,.49)));
-  gl_FragColor=vec4(col+hash(gl_FragCoord.xy)*.005,1.);
+  gl_FragColor=vec4(col+hash(gl_FragCoord.xy)*.004,1.);
 }`;
-

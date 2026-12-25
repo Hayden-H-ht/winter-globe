@@ -353,7 +353,7 @@ function init(){
         if(!calm)activate('look',e.clientX/innerWidth,e.clientY/innerHeight,t);
         const key=pick(e.clientX/innerWidth,e.clientY/innerHeight);
         const hint=typeof key==='number'?'查看或更换相片':key==='snow'?'轻点扬雪，拖动环绕':
-          key==='bread'?'点法棍，轻松熊会递给你一根面包':key==='bear'?'点轻松熊切换动作，长按许愿':({shore:'点对岸人家，亮起窗灯和烟花',deer:'点小鹿，看它蹦跳鞠躬',tree:'点亮树梢，切换灯串',house:'开关木门，让炉火亮起来',gift:'打开礼物盒',moon:'点月亮，变换月相',rose:'转动星盘，回到湖畔'})[key]||$(key)?.title||'轻点探索';
+          key==='bread'?'点法棍，轻松熊会递给你一根面包':key==='bear'?'点轻松熊切换动作，长按许愿':({shore:'点对岸人家，亮起窗灯和烟花',deer:'点小鹿，看它睡眼惺忪地抬头',tree:'点亮树梢，切换灯串',house:'开关木门，让炉火亮起来',gift:'打开礼物盒',moon:'点月亮，变换月相',rose:'转动星盘，回到湖畔'})[key]||$(key)?.title||'轻点探索';
         if(canvas.title!==hint){
           canvas.title=hint;canvas.style.cursor=key==='snow'?'grab':'pointer';
         }
@@ -368,7 +368,7 @@ function init(){
     }else{
       if(press&&Math.hypot(e.clientX-press.x,e.clientY-press.y)<(press.bear?10:6))return;
       if(press?.bear)stopHold();
-      const scale=(inspecting?.86:2.36)/Math.min(innerWidth,innerHeight);
+      const scale=Math.min((inspecting?.86:1.18)/Math.min(innerWidth,innerHeight),1.65/innerHeight);
       target=angle=clamp(angle+dx*scale,inspecting?stops[index].left:-Infinity,inspecting?stops[index].right:Infinity);
       aim=tilt=clamp(tilt+dy*scale*1.18,inspecting?-.95:-.99,inspecting?1.82:3.02);
       press=null;
@@ -466,8 +466,11 @@ function init(){
       close=calm?Number(inspecting):close+(Number(inspecting)-close)*(1-Math.exp(-dt*5.7));
       if(Math.abs(Number(inspecting)-close)<.0002)close=Number(inspecting);
       angle+=calm?target-angle:clamp((target-angle)*(1-Math.exp(-dt*8)),-dt*1.48,dt*1.48);
+      if(Math.abs(target-angle)<.00001)angle=target;
       tilt+=(aim-tilt)*(1-Math.exp(-dt*10));
+      if(Math.abs(aim-tilt)<.00001)tilt=aim;
       zoom+=(desired-zoom)*(1-Math.exp(-dt*11));
+      if(Math.abs(desired-zoom)<.00001)zoom=desired;
     }
     const elapsed=t-shake;
     const storm=(1-Math.exp(-elapsed*8.3))*Math.exp(-elapsed*.71)*1.72;

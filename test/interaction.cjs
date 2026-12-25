@@ -59,7 +59,7 @@ const assert=require('node:assert/strict');
     await page.click('#wish');
     await page.mouse.move(340,400);
     await page.mouse.down();
-    await page.mouse.move(570,416,{steps:9});
+    await page.mouse.move(800,432,{steps:12});
     await page.waitForTimeout(480);
     await page.mouse.up();
     await page.waitForTimeout(600);

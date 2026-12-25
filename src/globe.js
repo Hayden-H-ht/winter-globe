@@ -6,7 +6,7 @@ import {winterSky} from './skyshow.js';
 import {wishingStar} from './bearDetails.js';
 import {finish} from './finish.js';
 import * as T from 'three';
-import {Batch,group,resetSeed,shade,snow,add} from './kit.js';
+import {Batch,group,resetSeed,snow,add} from './kit.js';
 import {fir,Foliage} from './fir.js';
 import {cottage,decorations} from './village.js';
 import {base} from './base.js';
@@ -28,7 +28,7 @@ export function makeScene(canvas,film=null){
   const actions={clock:0,bear:-100,lamp:-100,bells:-100,color:0,launch:-100,charging:false,hold:-100,
     gaze:new T.Vector2(),lookTime:-100,gesture:'Idle',next:0,flash:-100};
   env.clock={value:0};env.lampTint={value:tint};
-  const animateSnowbank=landscape(scene,env,actions);
+  const {animateSnowbank,drawValley}=landscape(scene,env,actions,renderer);
   const finishing=(film?.finish??finish)(renderer,env);
   const world=group(scene);
   const b=new Batch(world),leaf=new Foliage(),twinkles=[];
@@ -59,17 +59,26 @@ export function makeScene(canvas,film=null){
   scene.add(new T.HemisphereLight(0x9bcaff,0x994f75,.412));
   const crystal=glass(scene,env);snowfield(scene,env,Boolean(film));
   const deer=fawnModel(world),photos=keepsakes(world);
-  deer.root.position.set(-.821,-1.104,1.049);deer.root.rotation.y=-.365;
-  // Level the snow beneath the three planted hooves on the sloping rim.
-  const contacts=deer.contacts.map(({x,z})=>{
-    const drift=add(deer.root,new T.SphereGeometry(1,24,12),snow,x,-.069,z);
-    drift.scale.set(.123,.076,.099);
-    drift.receiveShadow=true;
-    return shade(deer.root,x,.008,z,.132,.088);
-  });
-  const footprint=shade(deer.root,-.019,.009,0,.56,.308,.57);
+  deer.root.position.set(-.756,-1.099,1.018);deer.root.rotation.y=-.67;
+  // Level a single snow drift under the curled body and tucked hooves.
+  const drift=snow.clone();
+  drift.vertexColors=true;
+  const bed=add(deer.root,new T.SphereGeometry(1,64,32),drift,-.038,-.08,0);
+  bed.scale.set(.509,.093,.291);
+  bed.receiveShadow=true;
+  // Bake the contact into the drift so a flat shadow never cuts the fur.
+  const bank=bed.geometry.attributes.position;
+  const tones=new Float32Array(3*bank.count);
+  for(let i=0;i<bank.count;i++){
+    const x=bank.getX(i),z=Math.abs(bank.getZ(i));
+    const body=Math.hypot((x+.074)/.85,z/.92);
+    const legs=Math.hypot((x-.329)/.44,(z-.56)/.39);
+    const ao=1-T.MathUtils.smoothstep(Math.min(body,legs),.53,1.02);
+    tones.set([1-.79*ao,1-.72*ao,1-.52*ao],i*3);
+  }
+  bed.geometry.setAttribute('color',new T.BufferAttribute(tones,3));
   actions.deer=-100;
-  photos.ready=Promise.all([photos.ready,finishing.ready,actions.ready,env.horizonReady]);
+  photos.ready=Promise.all([photos.ready,deer.ready,finishing.ready,actions.ready,env.horizonReady]);
   const burst=winterSky(scene,env,Boolean(film));
   const starFlight=wishingStar(scene,cam,burst);
   const anchor=new T.Vector3();
@@ -91,7 +100,7 @@ export function makeScene(canvas,film=null){
     }else if(key==='gift'){
       actions.gift=now;actions.box=actions.pointBox??0;
     }else if(key==='deer'){
-      actions.deer=now;
+      if(now-actions.deer>3.38)actions.deer=now;
     }else if(key==='moon'){
       actions.moon=now;actions.lastPhase=env.phase.value;
       actions.moonIndex=(actions.moonIndex+1)%5;
@@ -148,15 +157,16 @@ export function makeScene(canvas,film=null){
     home.animate(time,clock,actions.opened);
     gifts.forEach((g,i)=>g.animate(i===actions.box?clock-actions.gift:99));
     for(const d of dials)d.rotor.rotation.z=-Math.PI*2*T.MathUtils.smoothstep(clock-actions.rose,0,1.385);
-    const rise=Math.max(0,deer.body.position.y);
-    footprint.material.opacity=.45-rise*2.7;
-    for(const patch of contacts)patch.material.opacity=.68*(1-T.MathUtils.smoothstep(rise,0,.05));
     photos.cards.forEach(({paper,angle},i)=>{paper.rotation.z=angle+.046*Math.sin(time*1.68+i*3.03);paper.rotation.x=.045*Math.cos(time*1.9+i)});
     env.time.value=time;env.pan.value=sin;
     // Keep sky projection, village hit targets and fireworks in one frame.
     // Foreground hit tests always use the true orientation of the camera.
     orbit=angle+.135;
-    env.turn.value=lockSky?0:orbit;env.pitch.value=lockSky?0:tilt;
+    // Freezing the view should never snap a turned camera back to the front.
+    if(!lockSky){
+      env.turn.value=Math.atan2(Math.sin(orbit),Math.cos(orbit));
+      env.pitch.value=tilt;
+    }
     env.storm.value=storm;env.wind.value=wind;env.flare.value=flare;
     animateSnowbank(time);
     // Leave room for the foreground as it comes toward the lens.
@@ -172,7 +182,7 @@ export function makeScene(canvas,film=null){
     cam.position.set(x-10.6*sin,y+.998+.105*side+tilt+.35*close,z+10.6*cos);
     cam.lookAt(x,y,z);cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
-    starFlight(actions,env.height.value);burst.draw();
+    starFlight(actions,env.height.value);burst.draw();drawValley();
     const age=clock-actions.tree;
     for(let i=0;i<twinkles.length;i++){
       const [p,phase,speed]=twinkles[i];
@@ -193,7 +203,7 @@ export function makeScene(canvas,film=null){
     renderer.render(scene,cam);finishing.draw(progress,origin,true,iceTime);
   }
   const caster=new T.Raycaster();
-  const deerZone=new T.Sphere(new T.Vector3(-.77,-.596,1.049),.69);
+  const deerZone=new T.Sphere(new T.Vector3(-.756,-.741,1.018),.62);
   // Intersect in depth order, so a prop behind the pedestal stays hidden.
   const zones=[
     ['bear',-2.735,-1.085,-.092,.695],['bear',-2.69,-1.81,.03,.54],
@@ -266,8 +276,8 @@ export function makeScene(canvas,film=null){
     for(const dial of dials3D)if(caster.ray.intersectSphere(dial,point)&&point.dot(cam.position)>0){
       offer('rose',cam.position.distanceTo(point));
     }
-    if(caster.ray.intersectsSphere(deerZone)&&Math.cos(orbit-.48)>.15){
-      const touched=caster.intersectObjects(deer.parts,false)[0];
+    if(caster.ray.intersectsSphere(deerZone)){
+      const touched=caster.intersectObjects(deer.parts.filter(ob=>ob.visible),false)[0];
       if(touched)offer('deer',touched.distance);
     }
     for(const wall of walls)if(caster.ray.intersectBox(wall,point))offer('house',point.distanceTo(cam.position));

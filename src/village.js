@@ -195,11 +195,11 @@ function present(parent,x,z,w,h,d,color,ribbon,rot){
 export function decorations(parent,b){
   const y=-1.1,gifts=[];
   gifts.push(present(parent,-.238,.925,.401,.236,.28,0xdb0b28,gold,.05));
-  gifts.push(present(parent,-.66,.773,.285,.319,.257,0xffbf32,red,-.16));
+  gifts.push(present(parent,-.54,.648,.285,.319,.257,0xffbf32,red,-.16));
   gifts.push(present(parent,.046,1.08,.208,.17,.206,0x08654b,cream,-.15));
   gifts.push(present(parent,-.107,.651,.24,.348,.24,0xfcf0d7,red,.23));
   // Rails follow the curve of the island.
-  for(let [start,n] of [[-1.468,3],[1.97,6],[-2.74,5]]){
+  for(let [start,n] of [[-1.468,2],[1.97,6],[-2.74,5]]){
     for(let j=0;j<n;j++){
       const a=start+j*.273,x=1.343*Math.sin(a),z=1.343*Math.cos(a);
       b.box(x,y+.181,z,.077,.39,.08,0x8f4523,matte,[0,a,0]);

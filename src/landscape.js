@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {add} from './kit.js';
 import {horizon,skyShader,skyProjection} from './horizon.js';
+import {valley} from './valley.js';
 import {ornaments} from './ornaments.js';
 export const noiseGLSL=`
 float hash(vec2 p){
@@ -21,15 +22,16 @@ float fbm(vec2 p){
  return v;
 }`;
 
-export function landscape(scene,env,actions){
-  env.horizonReady=horizon(env);
+export function landscape(scene,env,actions,renderer){
+  horizon(env);
   actions.moonIndex=0;actions.moon=-100;actions.lastPhase=.94;
   const sky=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
     uniforms:env,depthWrite:false,depthTest:false,
     vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,1.,1.);}`,
     fragmentShader:noiseGLSL+skyShader
   }));
-  sky.frustumCulled=false;sky.renderOrder=-100;scene.add(sky);
+  sky.frustumCulled=false;sky.renderOrder=-100;
+  const drawValley=valley(scene,sky,env,renderer);
 
   const floorGeo=new T.PlaneGeometry(32,32,300,300);
   floorGeo.rotateX(-Math.PI/2);
@@ -70,6 +72,6 @@ export function landscape(scene,env,actions){
     }`
   });
   add(scene,floorGeo,ground).renderOrder=-7;
-  return time=>{skyProjection(env,actions);animate(time)};
+  return {animateSnowbank(time){skyProjection(env,actions);animate(time)},drawValley};
 }
 
