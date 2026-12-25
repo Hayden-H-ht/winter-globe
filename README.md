@@ -6,6 +6,8 @@
 
 [雪花开场](https://hayden-h-ht.github.io/winter-globe/) · [直接看全景](https://hayden-h-ht.github.io/winter-globe/圣诞水晶球.html#globe) · [湖畔烟花秀](https://hayden-h-ht.github.io/winter-globe/圣诞水晶球.html#fireworks) · [圣诞相片](https://hayden-h-ht.github.io/winter-globe/圣诞水晶球.html#photos) · [近看小鹿](https://hayden-h-ht.github.io/winter-globe/圣诞水晶球.html#deer)
 
+默认网址先打开冰霜开场。首页使用轻量壳，开场动画先显示，3D 场景脚本随后延迟下载，低网环境不会先看到空白页。需要完整离线单文件时，下载仓库里的 `圣诞水晶球.html`。
+
 拖动环看雪山、湖面和村庄，松手即停。想让湖岸停在当前角度，可以打开左上角的「？」并勾选「固定远景」。只有点击「环绕」才会自动转动。
 
 点「夜空」或轻触天空，湖两岸会持续绽放烟花。可切换缤纷、金雨、冰晶、爱心四种花色。轻点天空加放一朵，长按放爱心。点「停止烟花」或按 Esc 收起烟花，按 F 可随时开关。
