@@ -98,7 +98,7 @@ function prepare(root,loafHits,plushHits,fibres){
     for(const part of parts)parent.remove(part);
     const ob=add(parent,g,mat);
     if(!bread)plushHits.push(ob);
-    if(nap)addFleece(ob,nap,part,fibres,matchMedia('(pointer:coarse)').matches?.67:1);
+    if(nap)addFleece(ob,nap,part,fibres,matchMedia('(pointer:coarse)').matches?.22:1);
     if(bread)loafHits.push(ob);
   }
 }

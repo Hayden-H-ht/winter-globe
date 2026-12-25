@@ -95,6 +95,29 @@ full.addEventListener('click',async()=>{
 document.addEventListener('fullscreenchange',()=>toggle(full,!!document.fullscreenElement,document.fullscreenElement?'退出全屏':'全屏'));
 
 function init(){
+  // Keep the frost opening responsive on low-power devices. The heavy scene
+  // is built after a normal entry tap, while direct preview links stay eager.
+  const route=location.hash.slice(1);
+  const immediate=!!history.state?.globePreview||location.pathname==='/baker'||
+    ['globe','fireworks','photos','baker','bear','deer','house','lamp','bells','rose'].includes(route);
+  if(!immediate&&!begin.earlyTap){
+    // Mark the opaque world as ready behind the veil. This is only a paint
+    // state change, so it does not build the 3D scene or spend GPU time.
+    dream.ready();
+    const arm=()=>{
+      window.removeEventListener('keydown',keyboardWake);
+      // Begin the worker-driven reveal immediately. Model construction can
+      // continue underneath it without making the first tap feel frozen.
+      if(begin.earlyTap)dream.enter(begin.earlyTap);
+      init();
+    };
+    const keyboardWake=e=>{
+      if(e.key==='Enter'||e.key===' '){e.preventDefault();begin.click()}
+    };
+    begin.addEventListener('click',arm,{once:true});
+    window.addEventListener('keydown',keyboardWake);
+    return;
+  }
   const {draw,resize,photos,pick,activate,fireworks}=makeScene(canvas);
   const discovered=new Set();
   const album=setupPictures(photos,manual);
@@ -265,7 +288,7 @@ function init(){
   // Deep links can open at a stop, the fireworks or album. Ordinary launches and
   // replays always keep the tap-to-thaw opening.
   const preview=history.state?.globePreview;
-  const direct=location.hash.slice(1),spot=stops.findIndex(s=>s.id===direct);
+  const direct=route,spot=stops.findIndex(s=>s.id===direct);
   if(preview){
     history.replaceState(null,'');
     if(preview.wasPlaying){

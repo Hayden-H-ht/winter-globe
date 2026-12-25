@@ -4,6 +4,13 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import file from './Snowdrop.glb';
 import {addFleece,combed} from './fleece.js';
 
+// The fawn's procedural coat is the largest synchronous part of scene setup.
+// Keep a lighter strand count on phones and small-memory devices, where the
+// opening should remain responsive. The close-up still uses the same mesh and
+// materials, only with fewer generated fibres.
+const fleeceQuality=typeof navigator==='undefined'?1:
+  (matchMedia('(pointer:coarse)').matches||((navigator.deviceMemory||8)<=4)? .22:1);
+
 function yarn(source,part,painted){
   if(part.startsWith('EyeLight'))return new T.MeshBasicMaterial({color:0xfff8e8});
   const enamel=part.startsWith('Iris')||source.name==='Nose';
@@ -62,7 +69,7 @@ export function fawnModel(parent){
       }
       if(/^(Lid|Lash)/.test(part))lids.push(ob);
       ob.castShadow=part==='Body'||part==='Tail';
-      if(/Coat|Brushed|Hand-knit/.test(source.name))addFleece(ob,'fawn',part,fibres);
+      if(/Coat|Brushed|Hand-knit/.test(source.name))addFleece(ob,'fawn',part,fibres,fleeceQuality);
       if(/^(Bobble|Tassel)/.test(part))addFleece(ob,'pom',part,fibres);
     }
     animate(0);

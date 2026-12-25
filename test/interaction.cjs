@@ -32,7 +32,9 @@ const assert=require('node:assert/strict');
     await page.waitForTimeout(1650);
     assert(await page.locator('body.melting').count());
     assert(await page.locator('#play').isHidden());
-    assert.equal(await page.locator('#world.is-intro').count(),1);
+    // Scene construction can finish while the worker-driven reveal is still
+    // running, so the first checkpoint may already be in its focus phase.
+    assert.equal(await page.locator('#world.is-intro,#world.is-focusing').count(),1);
     await snap('thaw-local');
     await page.waitForTimeout(2870);
     assert(await page.locator('#play').isHidden());

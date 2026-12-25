@@ -74,7 +74,7 @@
         }
         float fbm(vec2 p){
           float v = 0.0, a = 0.5;
-          for(int i = 0; i < 5; i++){ v += a * noise(p); p *= 2.04; a *= 0.5; }
+          for(int i = 0; i < 3; i++){ v += a * noise(p); p *= 2.04; a *= 0.5; }
           return v;
         }
         float segment(vec2 p,vec2 a,vec2 b){
@@ -129,7 +129,7 @@
 
           // Falling translucent ice-crystal snowflakes on the dark veil (video 00:01-00:04)
           vec3 flakes = vec3(0.0);
-          for(int k = 0; k < 22; k++) {
+          for(int k = 0; k < 14; k++) {
             float fk = float(k);
             float spd = 0.045 + fract(fk * 0.31) * 0.055;
             float mx = fract(hash(vec2(fk, 2.3)) + sin(uTime * 0.24 + fk) * 0.009);
@@ -218,7 +218,7 @@
       bg.addColorStop(0,'#3c3755');bg.addColorStop(.32,'#182c51');bg.addColorStop(1,'#06132f');
       c.globalAlpha=.96;c.fillStyle=bg;c.fillRect(0,0,w,h);
       const fract=x=>x-Math.floor(x);
-      for(let k=0;k<22;k++){
+      for(let k=0;k<14;k++){
         const x=w*fract(Math.sin(k*127.1+716.91)*43758.5453+Math.sin(.24*t+k)*.009);
         const y=h*fract(Math.sin(k*127.1+2213.07)*43758.5453-t*(.045+fract(k*.31)*.055));
         const r=h*(.014+fract(k*.47)*.020);
@@ -272,7 +272,9 @@
         queued=false;
         if(!active)return;
         const stamp=now();
-        if(stamp-last>=14){draw(stamp);last=stamp}
+        // A steady 50 fps costs less on phones and stays smooth for the
+        // slow reveal. The 3D scene is not built during this phase.
+        if(stamp-last>=20){draw(stamp);last=stamp}
         if(!calm||start!==null)queue();
       });
     }
@@ -297,12 +299,12 @@
   let surface=get('intro-snow-canvas');
   const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const epoch=performance.timeOrigin;
-  const duration=7600;
+  const duration=8000;
   const clock=()=>epoch+performance.now();
   let post,worker,active=false,opening=null,stage=0;
   function size(){
     const w=Math.max(innerWidth,1),h=Math.max(innerHeight,1);
-    const ratio=Math.min(devicePixelRatio||1,2,Math.sqrt(2200000/(w*h)));
+    const ratio=Math.min(devicePixelRatio||1,1.5,Math.sqrt(1200000/(w*h)));
     return [Math.max(1,Math.round(w*ratio)),Math.max(1,Math.round(h*ratio))];
   }
   function report(value){
