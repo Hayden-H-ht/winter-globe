@@ -31,7 +31,7 @@ async function render(){
     await review(canvas,w,h,n,(i,body)=>fetch('/frame/'+i,{method:'POST',body}));
     return log('ok');
   }
-  const globe=makeScene(canvas,turn===99?film:null);const {draw,resize,renderer,photos,activate}=globe;await photos.ready;
+  const globe=await makeScene(canvas,turn===99?film:null);const {draw,resize,renderer,photos,activate}=globe;await photos.ready;
   resize(w,h);
   const gl=renderer.getContext(),ext=gl.getExtension('WEBGL_debug_renderer_info');
   await log(ext&&gl.getParameter(ext.UNMASKED_RENDERER_WEBGL));

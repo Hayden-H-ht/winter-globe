@@ -41,6 +41,7 @@ async function checkStill(page,size){
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     await page.goto((process.argv[2]||offline)+'#globe');
+    await page.waitForSelector('#scene[data-engine]');
     await page.waitForSelector('#still',{state:'hidden'});
     await page.waitForSelector('#trail:visible');
     assert(await page.locator('#arrival').isHidden());
@@ -55,6 +56,9 @@ async function checkStill(page,size){
     await page.screenshot({path:'test/shore-page-wide.jpg',quality:93});
     await page.click('#play');
     await page.setViewportSize(portrait);
+    await page.waitForSelector('#begin:visible');
+    await page.touchscreen.tap(201,377);
+    await page.waitForSelector('#skip-thaw:visible');
     await page.touchscreen.tap(201,377);
     await page.waitForSelector('#trail:visible');
     await page.waitForTimeout(450);
@@ -93,11 +97,10 @@ async function checkStill(page,size){
     });
     await page.goto(offline);
     await page.waitForSelector('#world.ready');
-    assert(await page.locator('#begin').isVisible());
-    assert(await page.locator('#intro-overlay').isVisible());
-    await page.mouse.click(640,382);
-    await page.click('#retry');
-    await page.waitForFunction(()=>document.querySelector('#loading').textContent.includes('暂不可用'));
+    await page.waitForSelector('#load-retry:visible');
+    assert(await page.locator('#begin').isHidden());
+    assert(await page.locator('#prelude').isVisible());
+    await page.click('#load-preview');
     await checkStill(page,desktop);
     await checkStill(page,portrait);
     console.log('PASS offline first load with WebGL disabled in both orientations');

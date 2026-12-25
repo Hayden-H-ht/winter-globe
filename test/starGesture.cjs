@@ -10,7 +10,10 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
    page.on('pageerror',e=>errors.push(e.message));
    page.on('console',e=>{if(e.type()==='error')errors.push(e.text())});
    await page.goto(pathToFileURL(path.resolve('圣诞水晶球.html')).href);
-   await page.waitForSelector('#still',{state:'hidden'});
+   await page.waitForSelector('#begin:visible');
+   await page.waitForSelector('#prelude',{state:'hidden'});
+   await page.mouse.click(304,215);
+   await page.waitForSelector('#skip-thaw:visible');
    await page.mouse.click(304,215);
    await page.waitForSelector('#trail:visible');
    const charge=()=>page.waitForSelector('#bear.charging',{timeout:2600});
@@ -38,7 +41,7 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
    await touch('touchEnd',[]);await page.waitForTimeout(562);
    await page.screenshot({path:'test/flight-mobile.jpg'});
    await finish();await page.click('#play');
-   assert(await page.locator('#begin').isVisible());
+   await page.waitForSelector('#begin:visible');
    assert.equal(await page.locator('#bear.sent,#bear.charging,#bear.lit').count(),0);
    assert.deepEqual(errors,[]);console.log('PASS mobile touch hold and replay reset');
  }finally{await browser.close()}

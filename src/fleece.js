@@ -21,6 +21,13 @@ export function fleeceType(name,part=''){
   if(name.includes('Vanilla velour'))return part.startsWith('Cap')?'cap':'cuff';
 }
 export function napGeometry(g,kind,part='',quality=1){
+  return strands(g,kind,part,quality,false).next().value;
+}
+
+// The calculation and random sequence are identical in both paths. Without
+// a graphics worker, periodically return control to touch and paint events.
+function* strands(g,kind,part,quality,cooperative){
+  let deadline=cooperative?performance.now()+14:0;
   const idx=g.index?.array,p=g.attributes.position,ns=g.attributes.normal;
   const [density,length,width]=cfg[kind];
   let seed=9840231+p.count;
@@ -45,6 +52,10 @@ export function napGeometry(g,kind,part='',quality=1){
   const rgb=new Uint8Array(capacity*15),index=new Uint32Array(capacity*9);
   let used=0;
   for(let i=0;i<count;i+=3){
+    if(cooperative&&i%768===0&&performance.now()>=deadline){
+      yield;
+      deadline=performance.now()+14;
+    }
     const num=Math.floor(areas[i/3]*rate+rand());
     if(!num)continue;
     const A=vert(i),B=vert(i+1),C=vert(i+2);
@@ -135,8 +146,15 @@ export function napGeometry(g,kind,part='',quality=1){
   return tufts;
 }
 
-export function addFleece(ob,kind,part,fibres,quality=1){
-  const geometry=napGeometry(ob.geometry,kind,part,quality);
+export async function addFleece(ob,kind,part,fibres,quality=1){
+  const work=strands(ob.geometry,kind,part,quality,typeof document!=='undefined');
+  let result=work.next();
+  while(!result.done){
+    if(globalThis.scheduler?.yield)await globalThis.scheduler.yield();
+    else await new Promise(resolve=>setTimeout(resolve,0));
+    result=work.next();
+  }
+  const geometry=result.value;
   if(!geometry.index.count)return;
   const lit=ob.material;
   const m=new T.MeshLambertMaterial({color:lit.color.clone().multiplyScalar(1.99),vertexColors:true,

@@ -1,3 +1,4 @@
+import {progressBar} from './loading.js';
 import {renderer,canOffload} from './renderer.js';
 import {postcard} from './postcard.js';
 import {stops} from './views.js';
@@ -69,6 +70,8 @@ document.addEventListener('fullscreenchange',()=>toggle(full,!!document.fullscre
 
 function init(){
   const route=location.hash.slice(1);
+  const bar=progressBar();
+  let loadingIntro=true,thawing=false;
   const coarse=matchMedia('(pointer: coarse)').matches;
   const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const card=postcard($('sparks'),calm);
@@ -82,8 +85,18 @@ function init(){
     $('world').classList.toggle('postal',!loaded);
     still.style.visibility=loaded?'':'hidden';
   }
-  still.onload=still.onerror=postcardImage;
-  postcardImage();
+  function previewImage(){
+    // The full presentation never requests a low-resolution scene image.
+    if(!still.hasAttribute('src')){
+      const source=cover.querySelector('source');
+      still.onload=still.onerror=postcardImage;
+      source.srcset=source.dataset.srcset;
+      still.src=still.dataset.src;
+    }
+    cover.hidden=false;
+    cover.classList.remove('fading');
+    postcardImage();
+  }
   const album=setupPictures(manual,(i,url)=>live?.replace(i,url));
   const discovered=new Set(),lockSky=$('lockSky');
   const fireworks={
@@ -111,15 +124,25 @@ function init(){
   }
   function size(){
     const w=innerWidth||1,h=innerHeight||1;
-    const ratio=Math.min(devicePixelRatio||1,coarse?1.5:2,Math.sqrt((coarse?850000:2304000)/(w*h)));
+    const ratio=Math.min(devicePixelRatio||1,2,Math.sqrt(2304000/(w*h)));
     return [Math.max(1,Math.round(w*ratio)),Math.max(1,Math.round(h*ratio)),ratio];
   }
+  let previousSize,resizeTimer;
   function layout(){
-    if(live)live.resize(...size());
-    else card.resize();
+    if(!live){card.resize();return}
+    const dims=size();
+    if(previousSize===dims.join())return;
+    previousSize=dims.join();
+    live.resize(...dims);
+    // Resizing clears the canvas while the idle scene loop is asleep.
+    if(waiting&&!thawing)live.draw(frontTime,-.135);
   }
   layout();
-  window.addEventListener('resize',layout);
+  window.addEventListener('resize',()=>{
+    // A rotation or a moving browser toolbar fires a burst of resize events.
+    clearTimeout(resizeTimer);
+    resizeTimer=setTimeout(layout,90);
+  });
   function message(text,action){
     $('loading').textContent=text;
     retry.hidden=!action;
@@ -128,10 +151,15 @@ function init(){
     arrival.hidden=waiting||!!live;
   }
   function fallback(error,owner){
-    if(owner!==attempt)return;
+    if(owner!==attempt||owner.signal.aborted)return;
     clearTimeout(slowTimer);clearTimeout(fadeTimer);
     live?.dispose();live=null;
-    cover.hidden=false;cover.classList.remove('fading');
+    owner.abort();
+    if(loadingIntro){
+      dream.finish();
+      bar.fail(error.message.startsWith('asset:')?'下载中断，可重新加载':'3D 未能启动，请重试');
+    }
+    if(!loadingIntro)previewImage();
     document.body.classList.add('postcard');
     canvas.removeAttribute('data-engine');
     card.resize();wake();
@@ -145,25 +173,37 @@ function init(){
     }else message('3D 暂不可用，可看相片或放烟花','重试');
     console.warn('3D',error.message);
   }
-  let workerMode=canOffload;
+  let workerMode=canOffload,progress=0;
   async function load(){
     if(live)return;
+    // If the background renderer stopped reporting after transfer, a manual
+    // retry should try the full page renderer instead of repeating the stall.
+    if(attempt&&!attempt.signal.aborted&&progress>=78)workerMode=false;
+    progress=0;
+    if(loadingIntro)bar.start();
     const owner=new AbortController(),old=attempt;
     attempt=owner;
     old?.abort();
     clearTimeout(slowTimer);
     message('3D 加载中 · 可点夜空或相片');
     slowTimer=setTimeout(()=>{
-      if(!live&&owner===attempt)message('3D 仍在加载，可先体验轻量模式',workerMode?'重试':null);
+      if(!live&&owner===attempt)message('3D 仍在加载，可先体验轻量模式','重试');
     },12000);
-    const initial=size();
+    const report=(value,stage)=>{
+      if(owner!==attempt||owner.signal.aborted)return;
+      progress=value;
+      if(loadingIntro)bar.update(value,stage);
+      else if(!live)message(stage+' · '+value+'%');
+    };
     try{
-      const scene=await renderer({size:initial,coarse,calm},workerMode,error=>fallback(error,owner),owner.signal);
-      if(owner!==attempt){scene.dispose();return}
+      const scene=await renderer({measure:size,coarse,calm},workerMode,error=>fallback(error,owner),owner.signal,report);
+      if(owner!==attempt||owner.signal.aborted){scene.dispose();return}
       clearTimeout(slowTimer);
       live=scene;
+      workerMode=scene.offloaded;
+      previousSize=scene.initialSize.join();
       wake();
-      if(initial.join()!==size().join())layout();
+      layout();
       album.saved.forEach((url,i)=>{if(url)live.replace(i,url)});
       if(fireworks.active){
         live.fireworks.start(t);
@@ -171,6 +211,15 @@ function init(){
       }
       if(inspecting&&!index)activate('bread',0,0,t);
       canvas.dataset.engine=workerMode?'worker':'page';
+      if(loadingIntro){
+        // A normal entry never exposes the placeholder. Prepare the full ice
+        // while the first frame is already waiting under it.
+        cover.hidden=true;card.clear();
+        document.body.classList.remove('postcard');
+        arrival.hidden=true;
+        await prepareOpening();
+        return;
+      }
       // Keep the input plane, open album and all buttons mounted across the swap.
       requestAnimationFrame(()=>requestAnimationFrame(()=>{
         if(scene!==live)return;
@@ -181,13 +230,27 @@ function init(){
       }));
     }catch(error){fallback(error,owner)}
   }
-  retry.onclick=load;
+  async function prepareOpening(){
+    await dream.prepare();
+    if(!loadingIntro||attempt?.signal.aborted)return;
+    bar.complete(()=>{
+      loadingIntro=false;
+      dream.arm();
+    });
+  }
+  retry.onclick=$('load-retry').onclick=load;
+  $('load-preview').onclick=()=>{
+    if(!loadingIntro)return;
+    loadingIntro=false;
+    if(!live)previewImage();
+    bar.hide();dream.finish();start();
+  };
   function boot(){
-    const connection=navigator.connection;
     const light=new URLSearchParams(location.search).get('lite')==='1';
-    const constrained=connection?.saveData||connection?.effectiveType==='2g'||connection?.effectiveType==='slow-2g';
-    if(light||(!directView&&(!canOffload||constrained))){
+    if(light){
+      previewImage();
       message('轻量模式 · 可点夜空或相片','进入 3D');
+      if(loadingIntro){bar.start();bar.update(85,'正在凝结冰霜');prepareOpening()}
     }else load();
   }
   let frame=0;
@@ -319,16 +382,22 @@ function init(){
   }
   window.addEventListener('blur',()=>{stopHold();press=null;fingers.clear()});
   function show(){
+    $('world').inert=waiting;
     $('controls').hidden=$('voyage').hidden=$('trail').hidden=waiting;
     arrival.hidden=waiting||!!live;
     document.body.classList.toggle('quiet',!waiting);
   }
   function start(){
     if(!waiting)return;
-    waiting=false;previous=0;
+    waiting=false;thawing=false;previous=0;
     show();wake();
     if(!calm&&live)activate('greet',0,0,t);
   }
+  begin.addEventListener('thaw',()=>{
+    thawing=true;
+    t=frontTime-dream.duration/1000;
+    previous=0;wake();
+  });
   begin.addEventListener('enter',start);
   const preview=history.state?.globePreview;
   const spot=stops.findIndex(s=>s.id===route);
@@ -336,15 +405,14 @@ function init(){
     ['globe','fireworks','photos','baker'].includes(route));
   if(preview)history.replaceState(null,'');
   if(directView){
-    dream.finish();start();
+    loadingIntro=false;bar.hide();previewImage();dream.finish();start();
     if(preview?.close){
       inspect(true,Math.max(0,stops.findIndex(s=>s.label===preview.place)));angle=target;close=1;
     }else if(route==='baker'||location.pathname==='/baker'||spot>=0){
       inspect(true,Math.max(0,spot));angle=target;close=1;
     }else if(route==='fireworks')toggleFireworks();
     else if(route==='photos')album.open(0);
-  }else if(begin.earlyTap)start();
-  else show();
+  }else show();
   play.addEventListener('click',()=>{
     if(waiting)return;
     inspect(false);close=0;
@@ -355,11 +423,11 @@ function init(){
     bear.classList.remove('sent');
     shake=-30;
     activate('reset');refreshSky();
+    live?.draw(frontTime,-.135);
     discovered.clear();$('wish').disabled=true;
     for(const btn of $('trail').children)btn.classList.remove('lit');
     fingers.clear();press=null;
     show();
-    begin.focus({preventScroll:true});
   });
   function manual(){
     hiddenTips();if(touring)tour(false);
@@ -555,13 +623,13 @@ function init(){
     if(audio&&audible)document.hidden?audio.suspend():audio.resume();
   });
   function wake(){
-    if(!waiting&&!document.hidden&&!album.dialog.open&&!frame)frame=requestAnimationFrame(tick);
+    if((!waiting||thawing)&&!document.hidden&&!album.dialog.open&&!frame)frame=requestAnimationFrame(tick);
   }
   album.dialog.addEventListener('close',wake);
   document.addEventListener('visibilitychange',wake);
   function tick(ms){
     frame=0;
-    if(waiting||album.dialog.open||document.hidden){previous=0;return}
+    if((waiting&&!thawing)||album.dialog.open||document.hidden){previous=0;return}
     const dt=previous?clamp((ms-previous)/1000,0,.14):0;
     previous=ms;
     t+=dt;

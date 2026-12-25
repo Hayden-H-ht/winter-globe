@@ -186,7 +186,7 @@ const executablePath=['C:/Program Files/Google/Chrome/Application/chrome.exe',
       assert.deepEqual(clipped,[],width+' × '+height);
     }
     await page.click('#play');
-    assert(await page.locator('#begin').isVisible());
+    await page.waitForSelector('#begin:visible');
     await active(false);
     assert.equal(await page.locator('#sky.lit').count(),0);
     assert.deepEqual(errors,[]);

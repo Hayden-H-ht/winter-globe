@@ -1,0 +1,37 @@
+/* The first paint does not require the scene, a remote font or a WebGL context. */
+#prelude{position:fixed;inset:0;z-index:60;display:grid;place-items:center;overflow:hidden;
+  background:radial-gradient(ellipse at 50% 43%,#18365b 0%,#0c2041 46%,#040e25 95%);
+  transition:opacity .48s ease;touch-action:manipulation}
+#prelude.departing{opacity:0;pointer-events:none}
+.winter-sky{position:absolute;inset:0;pointer-events:none}
+.winter-emblem{position:relative;text-align:center;width:min(292px,74vw);color:#e7f1ff;transform:translateY(-3vh)}
+#little-world{display:block;overflow:visible;margin:0 auto;width:min(210px,49vw,30vh);height:auto;
+  filter:drop-shadow(0 12px 16px #000e2644)}
+.globe-spark{animation:glint 2.1s ease-in-out infinite alternate}
+@keyframes glint{to{opacity:.47}}
+.winter-emblem h1{display:flex;justify-content:center;align-items:center;gap:18px;margin:11px 0 34px;
+  font:400 clamp(20px,2.4vw,25px)/1.4 "Songti SC",STSong,SimSun,serif;letter-spacing:.28em;
+  color:#fff3dc;text-shadow:0 0 20px #f8d99844;white-space:nowrap}
+.winter-emblem h1:before,.winter-emblem h1:after{content:"";width:27px;height:1px;background:linear-gradient(90deg,transparent,#deb978)}
+.winter-emblem h1:after{transform:rotate(180deg);margin-left:-.28em}
+#load-track{height:3px;border-radius:5px;background:#aecaf632;box-shadow:0 1px 0 #020d2359;position:relative}
+#load-fill{position:relative;width:0;height:100%;border-radius:inherit;
+  background:linear-gradient(90deg,#c88f50,#ffdd9e 75%,#fff6da);box-shadow:0 0 9px #ffe2a957;transition:width .23s ease-out}
+#load-fill:after{content:"";position:absolute;right:-3px;top:50%;width:7px;height:7px;
+  background:#ffedc5;box-shadow:0 0 7px #fff4bc,0 0 15px #ffd277b3;transform:translateY(-50%) rotate(45deg)}
+.load-label{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:14px;
+  color:#bbd1e8;letter-spacing:.12em;font-size:12px;line-height:1.6;text-align:left}
+#load-percent{font:16px/1.2 Georgia,serif;letter-spacing:.06em;font-variant-numeric:tabular-nums;color:#ffe7bd}
+#load-options{position:absolute;top:calc(100% + 19px);left:50%;transform:translateX(-50%);
+  display:flex;justify-content:center;align-items:center;gap:9px;white-space:nowrap}
+#load-options button{background:#10274aab;backdrop-filter:none;font-size:12px;letter-spacing:.1em;
+  color:#e4f3ff;border-color:#b6dafa5c;padding:0 16px;height:38px}
+#load-options button:focus-visible,#load-options button:hover{border-color:#fae1af}
+#load-options #load-retry{color:#ffe2ad;border-color:#ebc37e8a}
+@media(max-height:470px){
+  .winter-emblem{transform:translateY(-6vh)}.winter-emblem h1{margin:3px 0 12px;font-size:19px}
+  #little-world{width:min(116px,29vh)}#load-options{top:calc(100% + 8px)}
+  .load-label{margin-top:10px}
+}
+@media(max-height:265px){#little-world{display:none}}
+@media(prefers-reduced-motion:reduce){#load-fill,#prelude{transition:none}.globe-spark{animation:none}}

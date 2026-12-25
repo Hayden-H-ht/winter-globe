@@ -1,12 +1,8 @@
 import * as T from 'three';
-import {model,compact} from './resources.js';
+import {model} from './resources.js';
 import file from './Snowdrop.glb';
 import {addFleece,combed} from './fleece.js';
 
-// The fawn's procedural coat is the largest synchronous part of scene setup.
-// Keep a lighter strand count on phones and small-memory devices, where the
-// opening should remain responsive. The close-up still uses the same mesh and
-// materials, only with fewer generated fibres.
 function yarn(source,part,painted){
   if(part.startsWith('EyeLight'))return new T.MeshBasicMaterial({color:0xfff8e8});
   const enamel=part.startsWith('Iris')||source.name==='Nose';
@@ -43,8 +39,7 @@ export function fawnModel(parent){
   const rest=new T.Quaternion(),look=new T.Quaternion(),hinge=new T.Vector3();
   const z=new T.Vector3(0,0,1),y=new T.Vector3(0,1,0);
   let head,body;
-  const fleeceQuality=compact||(globalThis.navigator?.deviceMemory||8)<=4?.22:1;
-  const ready=model(file).then(({scene})=>{
+  const ready=model(file).then(async({scene})=>{
     scene.scale.set(.446,.446,-.446);
     scene.position.y=-.028;
     root.add(scene);
@@ -66,8 +61,8 @@ export function fawnModel(parent){
       }
       if(/^(Lid|Lash)/.test(part))lids.push(ob);
       ob.castShadow=part==='Body'||part==='Tail';
-      if(/Coat|Brushed|Hand-knit/.test(source.name))addFleece(ob,'fawn',part,fibres,fleeceQuality);
-      if(/^(Bobble|Tassel)/.test(part))addFleece(ob,'pom',part,fibres);
+      if(/Coat|Brushed|Hand-knit/.test(source.name))await addFleece(ob,'fawn',part,fibres);
+      if(/^(Bobble|Tassel)/.test(part))await addFleece(ob,'pom',part,fibres);
     }
     animate(0);
   });

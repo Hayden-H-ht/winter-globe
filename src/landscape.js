@@ -22,8 +22,9 @@ float fbm(vec2 p){
  return v;
 }`;
 
-export function landscape(scene,env,actions,renderer){
+export async function landscape(scene,env,actions,renderer,stage){
   horizon(env);
+  await stage(82);
   actions.moonIndex=0;actions.moon=-100;actions.lastPhase=.94;
   const sky=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
     uniforms:env,depthWrite:false,depthTest:false,
@@ -32,6 +33,7 @@ export function landscape(scene,env,actions,renderer){
   }));
   sky.frustumCulled=false;sky.renderOrder=-100;
   const drawValley=valley(scene,sky,env,renderer);
+  await stage(83);
 
   const floorGeo=new T.PlaneGeometry(32,32,300,300);
   floorGeo.rotateX(-Math.PI/2);
@@ -47,6 +49,7 @@ export function landscape(scene,env,actions,renderer){
   }
   for(let i=0;i<pos.count;i++)pos.setY(i,hill(pos.getX(i),pos.getZ(i)));
   floorGeo.computeVertexNormals();
+  await stage(84);
   const {contact,animate}=ornaments(scene,hill,actions,env.lampTint.value);
   const ground=new T.ShaderMaterial({uniforms:{...env,contact:{value:contact}},transparent:true,
     vertexShader:`varying vec3 pt,n;void main(){pt=position;n=normal;gl_Position=projectionMatrix*viewMatrix*vec4(pt,1.);}`,

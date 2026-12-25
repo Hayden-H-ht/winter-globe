@@ -4,7 +4,13 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 
 export let compact=!!globalThis.matchMedia?.('(pointer: coarse)').matches;
-export function device(coarse){compact=coarse}
+let files={};
+export function device(coarse,assets){compact=coarse;files=assets}
+function take(url){
+  const file=files[url];
+  if(file)delete files[url];
+  return file;
+}
 
 async function fetchAsset(url){
   let response;
@@ -14,16 +20,19 @@ async function fetchAsset(url){
   return response;
 }
 export async function model(file){
-  const bytes=typeof file==='string'?await (await fetchAsset(file)).arrayBuffer():file.buffer;
+  const bytes=typeof file==='string'?(take(file)||await (await fetchAsset(file)).arrayBuffer()):file.buffer;
   return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(bytes,'');
 }
 export async function bitmap(url,raw=false){
+  const source=take(url)||url;
+  const blob=source instanceof ArrayBuffer?new Blob([source],{type:url.includes('.png')?'image/png':'image/jpeg'}):null;
   if(typeof document!=='undefined'){
     const image=new Image();
-    image.src=url;
+    image.src=blob?URL.createObjectURL(blob):source;
     try{await image.decode()}catch{throw Error('asset: image')}
+    finally{if(blob)URL.revokeObjectURL(image.src)}
     return image;
   }
-  const blob=await (await fetchAsset(url)).blob();
-  return createImageBitmap(blob,raw?{colorSpaceConversion:'none'}:{});
+  const input=blob||await (await fetchAsset(source)).blob();
+  return createImageBitmap(input,raw?{colorSpaceConversion:'none'}:{});
 }

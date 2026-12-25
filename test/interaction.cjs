@@ -16,6 +16,8 @@ const assert=require('node:assert/strict');
     async function load(file){
       await page.goto(pathToFileURL(path.resolve(file)).href);
       await page.waitForSelector('#world.ready');
+      await page.waitForSelector('#begin:visible');
+      await page.waitForSelector('#prelude',{state:'hidden'});
       assert(await page.locator('#begin').isVisible());
       assert(await page.locator('#controls').isHidden());
       assert(await canvas.isVisible());
@@ -94,6 +96,7 @@ const assert=require('node:assert/strict');
     await page.click('#closeAlbum');
     await page.click('#play');
     await page.setViewportSize({width:390,height:844});
+    await page.waitForSelector('#begin:visible');
     await page.waitForTimeout(520);
     assert(await page.locator('#begin').isVisible());
     await snap('opening-mobile');
@@ -117,6 +120,6 @@ const assert=require('node:assert/strict');
     assert(await page.locator('#wish').isEnabled());
     console.log('PASS direct bear, lantern, bell and sky hits, unlock and save reset on desktop and portrait');
     assert.deepEqual(errors,[]);
-    console.log('PASS instant tap-to-open, reduced motion, orbit, reset, 3D photo hit, replace two, save/reopen, keyboard, replay, portrait corner');
+    console.log('PASS preloader, reduced motion, orbit, reset, 3D photo hit, replace two, save/reopen, keyboard, replay, portrait corner');
   }finally{await browser.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});

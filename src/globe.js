@@ -1,4 +1,3 @@
-import {compact} from './resources.js';
 import {fawnModel} from './fawn.js';
 import {stops} from './views.js';
 import {keepsakes} from './keepsakes.js';
@@ -15,8 +14,8 @@ import {landscape} from './landscape.js';
 import {glass,snowfield} from './crystal.js';
 import grasp from '../plush/grip.json' with {type:'json'};
 
-export function makeScene(canvas,film=null){
-  const renderer=new T.WebGLRenderer({canvas,antialias:!!film||!compact,alpha:false,powerPreference:'high-performance'});
+export async function makeScene(canvas,film=null,stage=()=>{}){
+  const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate=false;
@@ -29,20 +28,24 @@ export function makeScene(canvas,film=null){
   const actions={clock:0,bear:-100,lamp:-100,bells:-100,color:0,launch:-100,charging:false,hold:-100,
     gaze:new T.Vector2(),lookTime:-100,gesture:'Idle',next:0,flash:-100};
   env.clock={value:0};env.lampTint={value:tint};
-  const {animateSnowbank,drawValley}=landscape(scene,env,actions,renderer);
+  const {animateSnowbank,drawValley}=await landscape(scene,env,actions,renderer,stage);
+  await stage(85);
   const finishing=(film?.finish??finish)(renderer,env);
   const world=group(scene);
   const b=new Batch(world),leaf=new Foliage(),twinkles=[];
   const dials=base(world,b);
+  await stage();
   actions.tree=actions.rose=actions.gift=actions.house=-100;
   actions.doors=0;actions.opened=0;actions.prior=0;actions.lights=0;actions.box=0;
   // Keep the village and its lights independent of changes to the foreground.
   resetSeed(2663083667);
   const {spark:star,crown}=fir(world,b,leaf,-.349,-1.12,.107,2.38,.837,true,twinkles);
+  await stage();
   for(const [x,z,h,w] of [[-1.185,-.444,1.653,.356],[.711,-.851,1.722,.377],[-.316,-1.04,1.292,.329],[1.295,-.317,.792,.215]]){
     fir(world,b,leaf,x,-1.122,z,h,w,false);
   }
   leaf.finish(world);
+  await stage(86);
   const home=cottage(world),gifts=decorations(world,b);
   b.finish();
   const hemi=new T.HemisphereLight(0xd8edff,0x9daede,1.19);
@@ -54,12 +57,12 @@ export function makeScene(canvas,film=null){
   const key=sun(0xd2eaff,1.78,-3,6,4.2);
   key.castShadow=true;
   Object.assign(key.shadow.camera,{near:.7,far:14,top:2.96,bottom:-3.15,left:-3,right:3});
-  const shadowSize=!film&&compact?1024:2048;
-  key.shadow.mapSize.set(shadowSize,shadowSize);key.shadow.normalBias=.012;key.shadow.bias=-.00025;key.shadow.radius=3;
+  key.shadow.mapSize.set(2048,2048);key.shadow.normalBias=.012;key.shadow.bias=-.00025;key.shadow.radius=3;
   sun(0x81beff,2.16,2,3,-4.81);
   const fill=new T.DirectionalLight(0xb0cfff,.65);fill.position.set(-2,1,4.3);scene.add(fill);
   scene.add(new T.HemisphereLight(0x9bcaff,0x994f75,.412));
   const crystal=glass(scene,env);snowfield(scene,env,Boolean(film));
+  await stage(87);
   const deer=fawnModel(world),photos=keepsakes(world);
   deer.root.position.set(-.756,-1.099,1.018);deer.root.rotation.y=-.67;
   // Level a single snow drift under the curled body and tucked hooves.
@@ -80,7 +83,14 @@ export function makeScene(canvas,film=null){
   }
   bed.geometry.setAttribute('color',new T.BufferAttribute(tones,3));
   actions.deer=-100;
-  photos.ready=Promise.all([photos.ready,deer.ready,finishing.ready,actions.ready,env.horizonReady]);
+  // Each completed asset group contributes one measured step, in whichever
+  // order the browser finishes decoding the four groups.
+  let completed=87;
+  const groups=[photos.ready,deer.ready,actions.ready,env.horizonReady];
+  photos.ready=Promise.all([finishing.ready,...groups.map(async job=>{
+    await job;
+    await stage(++completed);
+  })]);
   const burst=winterSky(scene,env,renderer,Boolean(film));
   const starFlight=wishingStar(scene,cam,burst);
   const anchor=new T.Vector3();
@@ -293,5 +303,15 @@ export function makeScene(canvas,film=null){
     }
     return key;
   }
-  return {draw,resize,renderer,photos,pick,activate,fireworks:burst.show};
+  async function prime(){
+    // Separate shader compilation, the static reflected landscape and the
+    // foreground's first draw. Reuse all of them when the ice opens.
+    await renderer.compileAsync(scene,cam);
+    await stage(93);
+    env.clock.value=actions.clock=12.3;
+    animateSnowbank(12.3);
+    drawValley();
+    await stage(94);
+  }
+  return {draw,resize,renderer,photos,pick,activate,prime,fireworks:burst.show};
 }

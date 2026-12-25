@@ -1,205 +1,235 @@
-// Exercise actual touch input, not programmatic clicks. No WebGL or network
-// completion is allowed to gate revealing the light view and its controls.
+// End-to-end tests for streaming progress, the original 7.6s frost and
+// a deliberate skip. Serve actual shipping files, including the worker.
 const {chromium}=require('playwright');
 const {pathToFileURL}=require('node:url');
 const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict');
 const serve=require('./serve.cjs');
 const exe=['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(fs.existsSync);
-const mobile={viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true};
+const phone={viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true};
 const desktop={viewport:{width:1366,height:768}};
 const offline=pathToFileURL(path.resolve('圣诞水晶球.html')).href;
-const saved=process.argv[2];
-const launch=()=>chromium.launch({executablePath:exe,args:['--enable-gpu']});
-
+const remote=process.argv[2];
 async function setup(browser,profile,slow=false){
   const page=await browser.newPage(profile);
   page.setDefaultTimeout(10000);
-  const errors=[];
+  const errors=[],assets=[];
   page.on('pageerror',err=>errors.push(err.message));
-  page.on('console',e=>{if(e.type()==='warning'&&e.text().startsWith('3D'))console.log(e.text().slice(0,140))});
+  page.on('request',request=>{if(request.url().startsWith('http'))assets.push(decodeURI(request.url()))});
+  page.on('console',e=>{if(e.type()==='error'&&/shader error|failed to compile/i.test(e.text()))errors.push(e.text().slice(0,200))});
   const cdp=await page.context().newCDPSession(page);
   if(slow)await cdp.send('Emulation.setCPUThrottlingRate',{rate:4});
   await page.addInitScript(()=>{
-    const log=window.log={long:[]};
-    const stamp=key=>{log[key]=Math.round(performance.now())};
+    const log=window.log={long:[],progress:[],stages:[],times:[]};
     new PerformanceObserver(list=>{
       for(const e of list.getEntries())log.long.push([Math.round(e.startTime),Math.round(e.duration)]);
     }).observe({type:'longtask',buffered:true});
-    document.addEventListener('pointerdown',e=>{if(e.target.id==='begin')stamp('down')},true);
-    for(const type of ['pointerup','click'])document.addEventListener(type,e=>{
-      if(e.target.id!=='begin'||(type==='pointerup'&&e.pointerType!=='touch')||(type==='click'&&e.pointerType==='touch'))return;
-      stamp('click');
-      requestAnimationFrame(()=>{
-        stamp('response');
-        log.unlocked=document.querySelector('#begin').hidden;
-        const watch=()=>{
-          if(document.querySelector('#intro-overlay').hidden)stamp('clear');
-          else requestAnimationFrame(watch);
-        };
-        watch();
-      });
+    const observer=new MutationObserver(()=>{
+      const meter=document.querySelector('#load-track');
+      if(meter){
+        const pct=Number(meter.getAttribute('aria-valuenow'));
+        if(pct!==log.progress.at(-1)){
+          log.progress.push(pct);
+          log.stages.push(document.getElementById('load-stage')?.textContent);
+          log.times.push(Math.round(performance.now()));
+        }
+      }
+    });
+    observer.observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-valuenow']});
+    for(const type of ['click','touchend'])document.addEventListener(type,e=>{
+      if(e.target.closest('#begin')){
+        log.tap=performance.now();
+        requestAnimationFrame(()=>{
+          log.nextFrame=performance.now();
+          log.acted=document.getElementById('intro-overlay').classList.contains('revealing');
+        });
+      }
     },true);
   });
-  const touch=(x=190,y=385)=>profile.hasTouch?page.touchscreen.tap(x,y):page.mouse.click(x,y);
-  const stats=async label=>{
-    const info=await page.evaluate(()=>({log,paint:performance.getEntriesByName('first-contentful-paint')[0]?.startTime}));
-    const {down,click,response,clear,unlocked,long}=info.log;
-    console.log(label,{paint:info.paint!=null?Math.round(info.paint):null,tap:down,clickToFrame:response-click,pointerToFrame:response-down,
-      clickToClear:clear-click,long:long.slice(0,6),longCount:long.length});
-    assert(unlocked,'begin must be disabled by next frame');
-    assert(response-click<300,'tap feedback was too slow');
-    assert(clear-click<920,'intro stayed visible');
+  const tap=()=>profile.hasTouch?page.touchscreen.tap(195,415):page.mouse.click(648,343);
+  const check=async()=>{
+    await page.waitForSelector('#begin:visible',{timeout:100000});
+    await page.waitForSelector('#prelude',{state:'hidden',timeout:3500});
+    assert(await page.locator('#cover').isHidden(),'preview visible under the restored intro');
+    assert(await page.locator('#controls').isHidden());
+    assert(await page.locator('#intro-overlay').isVisible());
+    assert(await page.locator('#rendered[data-engine]').count());
+    assert.equal(await page.textContent('#load-percent'),'100%');
+    assert(!assets.some(url=>/quick\/(tall|wide|winter|crags)\./.test(url)),'simplified assets on full route');
+    const detail=await page.evaluate(()=>({
+      load:log.times.at(-1),milestones:log.progress.filter(n=>n>=78),updates:log.progress.length,
+      progress:log.progress,long:log.long.slice(-5),width:document.querySelector('#intro-snow-canvas').width,
+      w:document.querySelector('#rendered').width
+    }));
+    assert(detail.progress.every((x,i,list)=>!i||x>=list[i-1]),'progress went backwards');
+    assert(detail.milestones.includes(82)&&detail.milestones.includes(87)&&detail.milestones.includes(92)&&detail.milestones.includes(96));
+    assert(detail.width>=profile.viewport.width);
+    assert(detail.w>=profile.viewport.width);
+    delete detail.progress;
+    console.log('ready',detail);
     assert.deepEqual(errors,[]);
   };
-  const enter=async()=>{
-    await page.waitForSelector('#begin:visible');
-    await touch();
-    await page.waitForFunction(()=>window.log?.response!==undefined);
-    assert(await page.locator('#begin').isHidden());
-    await page.waitForSelector('#sky:visible',{timeout:1800});
-    await page.waitForSelector('#pictures:visible',{timeout:1800});
-    assert(await page.locator('#album').isHidden(),'opening touch leaked to photo');
-    assert.equal(await page.getAttribute('#sky','aria-pressed'),'false','opening touch leaked to sky');
-  };
-  const click=async selector=>{
-    if(profile.hasTouch)await page.tap(selector);else await page.click(selector);
-  };
-  const useSky=async()=>{
-    await click('#sky');
-    assert.equal(await page.getAttribute('#sky','aria-pressed'),'true');
-    await click('#fireworkStyles button:last-child');
-    assert.equal(await page.locator('#fireworkStyles button:last-child').getAttribute('aria-pressed'),'true');
-  };
-  const usePhotos=async()=>{
-    await click('#pictures');await page.waitForSelector('#album[open]');
-    await click('#next');assert.equal(await page.textContent('#counter'),'2 / 4');
-    await click('#closeAlbum');
-  };
-  const ready=async()=>{
-    await page.waitForFunction(()=>window.log?.clear!==undefined);
-    await page.waitForSelector('body:not(.postcard) #rendered',{timeout:70000});
-    await page.waitForSelector('#cover',{state:'hidden'});
-    assert(await page.locator('#detail').isVisible());
-  };
-  return {page,cdp,click,touch,stats,enter,ready,useSky,usePhotos,errors};
-}
-
-async function stalled(browser){
-  let resume,downloads=0;
-  const {server,url}=await serve((name,response)=>{
-    if(name==='/'&&!resume){
-      const html=fs.readFileSync('index.html','utf8');
-      const end=html.indexOf('</script>')+'</script>'.length;
-      response.writeHead(200,{'Content-Type':'text/html;charset=utf-8'});
-      response.write(html.slice(0,end));
-      resume=()=>response.end(html.slice(end));
-      return true;
+  const enter=async(skip)=>{
+    await tap();
+    await page.waitForSelector('#skip-thaw:visible',{timeout:1000});
+    await page.waitForFunction(()=>log.acted);
+    await page.waitForTimeout(220);
+    if(skip)await tap();
+    else{
+      await page.waitForTimeout(1900);
+      assert(await page.locator('#skip-thaw').isVisible());
+      assert(await page.locator('#intro-overlay.revealing').count());
     }
-    if(name.endsWith('.js')){downloads++;return true}
+    await page.waitForSelector('#controls:visible',{timeout:skip?950:8500});
+    const [response,elapsed]=await page.evaluate(()=>[Math.round(log.nextFrame-log.tap),Math.round(performance.now()-log.tap)]);
+    console.log({response,elapsed,skip});
+    assert(response<340,'first gesture did not respond');
+    assert(skip?elapsed<1900:elapsed>=7450&&elapsed<9300);
+    assert(await page.locator('#album').isHidden(),'opening gesture leaked');
+    assert.equal(await page.getAttribute('#sky','aria-pressed'),'false');
+    assert(await page.locator('#intro-overlay').isHidden());
+    assert.deepEqual(errors,[]);
+  };
+  return {page,cdp,tap,check,enter,errors,assets};
+}
+async function stream(browser){
+  let resume,pending;
+  const bytes=fs.readFileSync('Rilakkuma-Winter.glb'),quarter=Math.floor(bytes.length/4);
+  const {server,url}=await serve((name,r)=>{
+    if(name==='/'){
+      const html=fs.readFileSync('index.html','utf8');
+      const offset=html.indexOf('</script>')+9;
+      r.writeHead(200,{'Content-Type':'text/html;charset=utf-8'});
+      r.write(html.slice(0,offset));resume=()=>r.end(html.slice(offset));return true;
+    }
+    if(name==='/Rilakkuma-Winter.glb'){
+      r.writeHead(200,{'Content-Type':'model/gltf-binary'});
+      r.write(bytes.subarray(0,quarter));pending=r;return true;
+    }
   });
-  const {page,touch,stats,useSky,usePhotos,click}=await setup(browser,mobile,true);
+  const {page,check,enter}=await setup(browser,phone,true);
   try{
     await page.goto(url,{waitUntil:'commit'});
-    await page.waitForSelector('#begin:visible');
-    await touch();
-    await page.waitForFunction(()=>log.clear!==undefined,null,{timeout:1300});
-    assert.equal(await page.evaluate(()=>document.readyState),'loading');
-    assert(await page.locator('#arrival').isVisible());
-    await stats('HTML stalled before controls, phone CPU 4x');
+    await page.waitForSelector('#prelude:visible');
+    assert.equal(await page.locator('#world').count(),0);
+    assert.equal(await page.textContent('#load-percent'),'0%');
     resume();
-    await page.waitForSelector('#sky:visible');
-    await useSky();await usePhotos();
-    assert.equal(downloads,1);
-    await page.waitForFunction(()=>document.querySelector('#sparks').getContext('2d').getImageData(0,0,390,460).data.some(v=>v));
-    assert(await page.locator('#detail').isHidden());
-    await click('#play');
-    await page.waitForSelector('#begin:visible');await touch(32,56);await page.waitForTimeout(500);
-    assert.equal(await page.getAttribute('#sky','aria-pressed'),'false');
-    await stats('3D script never returned, replay still works');
+    await page.waitForSelector('#files',{state:'attached'});
+    const total=await page.evaluate(()=>Object.values(JSON.parse(document.getElementById('files').textContent)).reduce((sum,n)=>sum+n,0));
+    const progress=received=>4+Math.floor(73*(total-bytes.length+received)/total);
+    const waitAt=async value=>{
+      await page.waitForFunction(n=>Number(document.querySelector('#load-track').getAttribute('aria-valuenow'))===n,value);
+      await page.waitForTimeout(820);
+      assert.equal(await page.textContent('#load-percent'),value+'%');
+      assert.equal(await page.locator('#load-fill').evaluate(el=>el.style.width),value+'%');
+      assert(await page.locator('#begin').isHidden());
+      assert(await page.locator('#prelude').isVisible());
+    };
+    await waitAt(progress(quarter));
+    await page.screenshot({path:'test/progress-paused.jpg',quality:94});
+    pending.write(bytes.subarray(quarter,quarter*2));
+    await waitAt(progress(quarter*2));
+    console.log('PASS progress at measured bytes',progress(quarter),progress(quarter*2));
+    pending.end(bytes.subarray(quarter*2));
+    await check();await enter(true);
   }finally{await page.close();server.closeAllConnections();server.close()}
 }
-async function brokenModel(browser){
-  let fail=true;
+async function fault(browser){
+  let failure='error',loads=0;
   const {server,url}=await serve((name,r)=>{
-    if(name.endsWith('Snowdrop.glb')&&fail){r.writeHead(503).end();return true}
-  });
-  const {page,click,enter,ready,stats,useSky,usePhotos}=await setup(browser,mobile);
-  try{
-    await page.goto(url,{waitUntil:'domcontentloaded'});await enter();
-    await page.waitForSelector('#retry:visible');
-    await useSky();await usePhotos();
-    fail=false;await click('#retry');
-    await click('#pictures');await click('#next');
-    await ready();
-    assert.equal(await page.textContent('#counter'),'2 / 4');
-    assert(await page.locator('#album').isVisible());
-    await click('#closeAlbum');
-    assert.equal(await page.getAttribute('#sky','aria-pressed'),'true');
-    assert.equal(await page.locator('#fireworkStyles button:last-child').getAttribute('aria-pressed'),'true');
-    await stats('503 on model, retry, open album and firework style retained');
-  }finally{await page.close();server.closeAllConnections();server.close()}
-}
-async function disconnected(browser){
-  const {server,url}=await serve((name,r)=>{
-    if(name==='/')return false;
-    r.writeHead(503).end();return true;
-  });
-  const {page,click,enter,stats,useSky}=await setup(browser,mobile);
-  try{
-    await page.goto(url,{waitUntil:'domcontentloaded'});await enter();
-    await page.waitForSelector('#retry:visible');
-    await page.waitForFunction(()=>getComputedStyle(document.getElementById('world')).backgroundImage.includes('data:image'));
-    await useSky();await click('#pictures');
-    for(let i=0;i<4;i++){
-      await page.waitForFunction(()=>document.getElementById('large').naturalWidth>65);
-      const src=await page.getAttribute('#large','src');
-      assert(src.startsWith('data:image/webp'));
-      await click('#next');
+    if(!name.endsWith('/Snowdrop.glb'))return;
+    loads++;
+    if(failure==='error'){r.writeHead(503,{'Cache-Control':'max-age=600'}).end();return true}
+    if(failure==='partial'){
+      r.writeHead(200,{'Content-Type':'model/gltf-binary','Cache-Control':'max-age=600'});
+      r.end(fs.readFileSync('src/Snowdrop.glb').subarray(0,512));return true;
     }
-    await click('#closeAlbum');await stats('HTML only, every external request failed');
+  });
+  const {page,cdp,errors}=await setup(browser,phone);
+  try{
+    await page.goto(url,{waitUntil:'domcontentloaded'});
+    await page.waitForSelector('#load-retry:visible');
+    assert(await page.locator('#begin').isHidden());
+    assert.notEqual(await page.textContent('#load-percent'),'100%');
+    await page.screenshot({path:'test/progress-error.jpg'});
+    failure='partial';
+    await page.tap('#load-retry');
+    await page.waitForSelector('#load-retry:visible');
+    assert.equal(loads,2,'a cached HTTP error was reused');
+    assert(await page.locator('#begin').isHidden());
+    failure='';
+    await page.tap('#load-retry');
+    await page.waitForSelector('#begin:visible',{timeout:30000});
+    assert.equal(await page.textContent('#load-percent'),'100%');
+    assert.equal(await page.locator('#rendered').count(),1);
+    assert.equal(loads,3,'a cached short response was reused');
+    failure='error';
+    await cdp.send('Network.clearBrowserCache');
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.waitForSelector('#load-preview:visible');
+    await page.tap('#load-preview');
+    await page.tap('#sky');await page.tap('#pictures');await page.tap('#next');
+    assert.equal(await page.textContent('#counter'),'2 / 4');
+    await page.tap('#closeAlbum');
+    assert.equal(await page.getAttribute('#sky','aria-pressed'),'true');
+    assert.deepEqual(errors,[]);
+    console.log('PASS cached HTTP error, truncated model, retry to 100%, explicit preview');
   }finally{await page.close();server.closeAllConnections();server.close()}
 }
-async function regular(browser,profile,url,label,slow,throttle){
-  const {page,cdp,click,stats,enter,ready,useSky,usePhotos}=await setup(browser,profile,slow);
+async function stalledWorker(browser){
+  const {server,url}=await serve();
+  const {page,enter,errors}=await setup(browser,phone);
+  try{
+    await page.addInitScript(()=>{
+      window.Worker=class extends Worker {
+        postMessage(msg,...rest){
+          if(msg.kind==='init'){window.simulatedStall=true;return}
+          if(msg.surface){window.iceWorker=this;return}
+          if(this!==window.iceWorker)super.postMessage(msg,...rest);
+        }
+      };
+    });
+    await page.goto(url);
+    await page.waitForFunction(()=>window.simulatedStall);
+    await page.waitForSelector('#load-preview:visible');
+    assert.equal(await page.textContent('#load-percent'),'78%');
+    await page.waitForSelector('#load-retry:visible',{timeout:17000});
+    await page.tap('#load-retry');
+    await page.waitForSelector('#begin:visible',{timeout:35000});
+    await page.waitForSelector('#prelude',{state:'hidden'});
+    assert.equal(await page.getAttribute('#rendered','data-engine'),'page');
+    assert.equal(await page.locator('#rendered').count(),1);
+    assert.equal(await page.textContent('#load-percent'),'100%');
+    await enter(true);
+    assert.deepEqual(errors,[]);
+    console.log('PASS stalled 3D worker, page retry and nonresponsive frost worker recovery');
+  }finally{await page.close();server.closeAllConnections();server.close()}
+}
+async function run(browser,profile,url,skip){
+  const {page,check,enter}=await setup(browser,profile,profile===phone);
   try{
     if(url===offline)await page.context().setOffline(true);
-    if(throttle){
-      await cdp.send('Network.enable');
-      await cdp.send('Network.emulateNetworkConditions',{offline:false,latency:230,
-        downloadThroughput:96*1024,uploadThroughput:40*1024,connectionType:'cellular3g'});
-    }
     await page.goto(url,{waitUntil:'domcontentloaded',timeout:60000});
-    await enter();
-    await useSky();await usePhotos();
-    if(throttle){
-      assert(await page.locator('#still').isVisible());
-      await page.waitForFunction(()=>log.clear!==undefined);
-      await stats(label);
-      return;
-    }
-    await ready();
-    await stats(label);
-    assert.equal(await page.locator('#scene').getAttribute('data-engine'),'worker');
-    await click('#sky');
-    await click('#orbit');assert.equal(await page.getAttribute('#orbit','title'),'停止环绕');
-    await click('#orbit');await click('#play');
-    assert(await page.locator('#begin').isVisible());
+    await check();
+    await enter(skip);
+    await page.click('#play');
+    await page.waitForSelector('#begin:visible');
+    assert(await page.locator('#prelude').isHidden(),'replay fetched the scene again');
     await page.keyboard.press('Enter');
+    await page.waitForSelector('#skip-thaw:visible');
+    await page.keyboard.press('Escape');
     await page.waitForSelector('#sky:visible');
-    assert(await page.locator('#begin').isHidden());
+    await page.click('#sky');
+    assert.equal(await page.getAttribute('#sky','aria-pressed'),'true');
   }finally{await page.close()}
 }
 (async()=>{
- const browser=await launch();
- const {url,server}=await serve();
+ const browser=await chromium.launch({executablePath:exe,args:['--enable-gpu']});
+ const {server,url}=await serve();
  try{
-   if(!saved)await stalled(browser);
-   if(!saved)await disconnected(browser);
-   if(!saved)await brokenModel(browser);
-   await regular(browser,mobile,saved||url,'3G 96 KiB/s, 230ms, phone CPU 4x',true,true);
-   await regular(browser,mobile,saved||url,'Phone CPU 4x with 3D',true,false);
-   await regular(browser,desktop,saved||url,'Desktop with 3D',false,false);
-   if(!saved)await regular(browser,mobile,offline,'Offline file, network disabled',false,false);
-   console.log('PASS responsive frost, input and handoff');
+   if(!remote){await stream(browser);await fault(browser);await stalledWorker(browser)}
+   await run(browser,phone,remote||url,false);
+   await run(browser,desktop,remote||url,true);
+   if(!remote)await run(browser,phone,offline,true);
+   console.log('PASS measured progress, full frost, skip and keyboard replay');
  }finally{await browser.close();server.closeAllConnections();server.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

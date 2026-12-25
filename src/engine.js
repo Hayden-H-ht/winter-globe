@@ -3,19 +3,47 @@ import {bitmap,device} from './resources.js';
 
 // This bundle runs in a dedicated worker whenever possible. Older browsers
 // can opt into the same renderer on the page without losing the light view.
-async function create(canvas,options){
-  device(options.coarse);
-  const scene=makeScene(canvas);
+async function create(canvas,options,report,signal){
+  const local=typeof document!=='undefined';
+  async function stage(percent){
+    if(percent!=null)report(percent,percent<85?'正在搭建雪山与村庄':percent<92?'正在布置小鹿与木屋':'正在点亮湖畔灯火');
+    // Between CPU-heavy stages let older browsers render the bar and act on taps.
+    if(local)await new Promise(done=>requestAnimationFrame(()=>setTimeout(done,0)));
+    if(signal?.aborted)throw Error('aborted');
+  }
+  device(options.coarse,options.files);
+  await stage(80);
+  const scene=await makeScene(canvas,null,stage);
   const {draw,activate,resize,photos,pick,fireworks,renderer}=scene;
   resize(...options.size);
   fireworks.reducedMotion=options.calm;
   await photos.ready;
+  await stage(92);
+  if(local)await scene.prime();
   async function replace(i,url){
     const image=await bitmap(url);
     try{photos.replace(i,image)}finally{image.close?.()}
   }
   // Compile and submit the first frame before the still is removed.
   draw(12.3,-.135);
+  const gl=renderer.getContext();
+  // Wait for completion of the first real GPU frame without blocking input.
+  const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+  if(fence){
+    gl.flush();
+    await new Promise((resolve,reject)=>{
+      function check(){
+        const status=gl.clientWaitSync(fence,0,0);
+        if(status===gl.TIMEOUT_EXPIRED&&!signal?.aborted){setTimeout(check,16);return}
+        gl.deleteSync(fence);
+        if(signal?.aborted)reject(Error('aborted'));
+        else if(status===gl.WAIT_FAILED||gl.isContextLost())reject(Error('context lost'));
+        else resolve();
+      }
+      check();
+    });
+  }
+  report(96,'正在凝结冰霜');
   return {draw,activate,resize,pick,replace,fireworks,dispose:()=>renderer.dispose()};
 }
 if(typeof document!=='undefined'){
@@ -27,17 +55,23 @@ if(typeof document!=='undefined'){
     location.replace(url);
   }else window.createWinterScene=create;
 }else{
-  let scene;
+  let scene,canvas;
   function fail(error){
     postMessage({kind:'failed',message:error.message||String(error)});
   }
   self.onmessage=async({data:{kind,args,id}})=>{
     try{
-      if(kind==='init'){
-        const [canvas,options]=args;
+      if(kind==='check'){
+        [canvas]=args;
+        // Some embedded browsers expose an OffscreenCanvas with only a 2D
+        // context. Check before asking the page for ownership of the files.
+        if(typeof createImageBitmap!=='function'||
+            // Match Three's RGBA buffer so the postprocessing pass can copy it.
+            !canvas.getContext('webgl2',{antialias:true,alpha:true,powerPreference:'high-performance'}))throw Error('unsupported');
+        postMessage({kind:'supported'});
+      }else if(kind==='init'){
         canvas.addEventListener('webglcontextlost',()=>fail(Error('context lost')));
-        if(typeof createImageBitmap!=='function'||typeof canvas.getContext!=='function')throw Error('unsupported');
-        scene=await create(canvas,options);
+        scene=await create(canvas,args[0],(value,stage)=>postMessage({kind:'progress',value,stage}));
         postMessage({kind:'ready'});
       }else if(kind==='draw'){
         scene.draw(...args);

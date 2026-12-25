@@ -9,7 +9,7 @@ import grasp from '../plush/grip.json' with {type:'json'};
 // Combine stationary zipper teeth, embroidery and cloth patches per joint.
 // Keep Blender surfaces while batching each joint into a few draw calls.
 import {fleeceType,combed,addFleece} from './fleece.js';
-function prepare(root,loafHits,plushHits,fibres){
+async function prepare(root,loafHits,plushHits,fibres){
   const bins=new Map(),fabric=new Map();
   root.traverse(m=>{
     if(!m.isMesh)return;
@@ -98,7 +98,7 @@ function prepare(root,loafHits,plushHits,fibres){
     for(const part of parts)parent.remove(part);
     const ob=add(parent,g,mat);
     if(!bread)plushHits.push(ob);
-    if(nap)addFleece(ob,nap,part,fibres,compact?.22:1);
+    if(nap)await addFleece(ob,nap,part,fibres,compact?.67:1);
     if(bread)loafHits.push(ob);
   }
 }
@@ -109,8 +109,8 @@ export function rilakkuma(parent,x,y,z){
   const joints={},target=new T.Quaternion(),scale=V();
   const fibres=[];let quality=-1;
   const loafHits=[],plushHits=[];
-  const ready=model(file).then(({scene})=>{
-    prepare(scene,loafHits,plushHits,fibres);
+  const ready=model(file).then(async({scene})=>{
+    await prepare(scene,loafHits,plushHits,fibres);
     base.add(scene);
     scene.scale.setScalar(5.26);
     for(const key of Object.keys(pose(0,'Idle',0))){

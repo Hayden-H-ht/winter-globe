@@ -19,6 +19,8 @@ const exe=['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program F
       await page.waitForSelector('#begin:visible');
       await page.screenshot({path:'test/snow-'+type.name()+'.jpg'});
       async function check(){
+        await page.waitForSelector('#skip-thaw:visible',{timeout:1200});
+        await page.touchscreen.tap(205,355);
         await page.waitForSelector('#pictures:visible',{timeout:1300});
         await page.waitForSelector('#intro-overlay',{state:'hidden',timeout:1400});
         assert(await page.locator('#begin').isHidden());
@@ -30,12 +32,12 @@ const exe=['C:/Program Files/Google/Chrome/Application/chrome.exe','C:/Program F
       await page.touchscreen.tap(187,395);await check();
       for(const id of ['sky','pictures','music','play','retry']){
         const r=await page.locator('#'+id).boundingBox();
-        await page.tap('#play');await page.touchscreen.tap(r.x+r.width/2,r.y+r.height/2);
+        await page.tap('#play');await page.waitForSelector('#begin:visible');await page.touchscreen.tap(r.x+r.width/2,r.y+r.height/2);
         await check();
       }
       if(type===chromium){
         const session=await page.context().newCDPSession(page);
-        await page.tap('#play');
+        await page.tap('#play');await page.waitForSelector('#begin:visible');
         for(const [type,x] of [['touchStart',98],['touchMove',111],['touchMove',122],['touchEnd',122]]){
           await session.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y:278}]});
         }
