@@ -45,7 +45,13 @@ async function render(){
       const [time,key,x,y]=events.shift();
       activate(key,x,y,time);
     }
-    if(turn===88){
+    if(turn===87){
+      // Preview each theme in eight-second chapters, including transitions.
+      if(!i){draw(12.3,-.135);globe.fireworks.start(0)}
+      const theme=Math.floor(t/8)%4;
+      if(theme!==globe.fireworks.theme)globe.fireworks.choose(theme,t);
+      draw(12.3+t,-.135,1,0,0,0,0,-1,null,t,t);
+    }else if(turn===88){
       checkShore(globe,w,h,i);
     }else if(turn===89){
       if(i===0){

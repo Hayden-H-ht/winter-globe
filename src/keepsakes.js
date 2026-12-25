@@ -1,17 +1,22 @@
 import * as T from 'three';
 import {Batch,V,group,add,wire,matte,brass,shiny,texture} from './kit.js';
-import album from './album.png';
+import dimples from './photos/05-Dimples.jpg';
+import farewell from './photos/07-Farewell.jpg';
+import guitar from './photos/06-Guitar.jpg';
+import piano from './photos/01-Piano.jpg';
+
+const originals=[dimples,farewell,guitar,piano];
 
 export function keepsakes(world){
   const cards=[];
-  const atlas=new Image();atlas.src=album;
+
   const slots=[
     [-.686,.371,.647,.398,-.17,.178],
     [.009,-.041,.865,.36,.24,-.179],
     [-.255,.353,-.563,.38,2.898,.121],
-    [-1.032,-.107,-.339,.35,-2.08,-.173]
+    [-.784,-.037,-.669,.411,-2.66,-.145]
   ];
-  for(const [i,[x,y,z,w,yaw,angle]] of slots.entries()){
+  for(const [x,y,z,w,yaw,angle] of slots){
     const top=group(world,x,y+w*.62,z);
     top.rotation.y=yaw;
     const hook=new Batch(top);
@@ -21,25 +26,44 @@ export function keepsakes(world){
     hook.finish();
     const paper=group(top);paper.rotation.z=angle;
     const b=new Batch(paper);
-    b.box(0,-w*.57,0,w,w*1.15,.022,0xeef3ff,matte,null,false);
+    const frame=add(paper,new T.BoxGeometry(1,1,.022),matte.clone());
+    frame.material.color.setHex(0xeef3ff);
     b.box(0,-.013,.008,.043,.067,.029,0xb49769,brass,[0,0,.071]);
     b.finish();
-    const map=texture(640,640,(c,w,h)=>{c.fillStyle='#c9ebff';c.fillRect(0,0,w,h)});
-    const img=add(paper,new T.PlaneGeometry(w*.897,w*.897),new T.MeshBasicMaterial({map}),0,-w*.50,.0125);
-    const reverse=add(paper,img.geometry,img.material,0,-w*.503,-.0125);
+    const map=texture(1,1,()=>{});
+    const img=add(paper,new T.PlaneGeometry(),new T.MeshBasicMaterial({map}),0,0,.0125);
+    const reverse=add(paper,img.geometry,img.material,0,0,-.0125);
     reverse.rotation.y=Math.PI;
-    cards.push({map,img,paper,angle,reverse});
+    cards.push({map,img,paper,angle,reverse,frame,w});
   }
-  function paint(i,source,quadrant){
-    const {map}=cards[i],c=map.image.getContext('2d');
-    const w=source.naturalWidth||source.width,h=source.naturalHeight||source.height;
-    if(quadrant!==undefined)c.drawImage(source,w/2*(quadrant%2)+5,h/2*Math.floor(quadrant/2)+5,w/2-10,h/2-10,0,0,640,640);
-    else{
-      const l=Math.min(w,h);c.drawImage(source,(w-l)/2,(h-l)/2,l,l,0,0,640,640);
-    }
+  function replace(i,source){
+    const {map,img,reverse,frame,w}=cards[i];
+    const width=source.naturalWidth||source.width,height=source.naturalHeight||source.height;
+    const ratio=width/height,scale=Math.min(1,960/Math.max(width,height));
+    const canvas=map.image;
+    // Use a light texture for the tree and keep the full source for the album.
+    map.dispose();
+    canvas.width=Math.max(1,Math.round(width*scale));
+    canvas.height=Math.max(1,Math.round(height*scale));
+    const c=canvas.getContext('2d');
+    c.imageSmoothingQuality='high';
+    c.drawImage(source,0,0,canvas.width,canvas.height);
     map.needsUpdate=true;
+    const pw=Math.min(w*1.053,w*.91*Math.sqrt(ratio),w*1.039*ratio);
+    const ph=pw/ratio;
+    const frameHeight=ph+w*.242;
+    frame.scale.set(pw+w*.111,frameHeight,1);
+    frame.position.y=-frameHeight*.5;
+    for(const face of [img,reverse]){
+      face.scale.set(pw,ph,1);
+      face.position.y=-ph*.5-w*.065;
+    }
   }
-  const ready=atlas.decode().then(()=>{[0,2,1,3].forEach((v,i)=>paint(i,atlas,v))});
-  function replace(i,source){paint(i,source)}
-  return {ready,cards,replace};
+  const ready=Promise.all(originals.map(async (url,i)=>{
+    const image=new Image();
+    image.src=url;
+    await image.decode();
+    replace(i,image);
+  }));
+  return {ready,cards,replace,originals};
 }

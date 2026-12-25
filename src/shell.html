@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#06152d">
 <title>雪山星愿 · 圣诞水晶球</title>
-<meta name="description" content="轻触冰霜，在雪夜里环绕水晶球。点开雪屋，近看小鹿和面包师轻松熊，许一个流星愿望。">
+<meta name="description" content="轻触冰霜，在雪夜里环绕水晶球。点夜空看湖畔烟花，轻触树上的相片，唤醒枕雪眠鹿，许一个流星愿望。">
 <style>
 * {box-sizing:border-box}
 body {margin:0;overflow:hidden;background:#06152d;color:#fff;font:14px/1.2 "Microsoft YaHei",system-ui,sans-serif;user-select:none}
@@ -196,12 +196,56 @@ button[aria-pressed=true] .off{display:block}
 }
 dialog{padding:20px 21px;border-radius:19px;background:#0c1d37ee;border:1px solid #9dcdf54d;color:#f5f8ff;max-width:94vw;max-height:96dvh;width:428px;text-align:center;box-shadow:0 18px 90px #0006}
 dialog::backdrop{backdrop-filter:blur(9px);background:rgba(2,10,27,.65)}
-#large{display:block;margin:0 auto 14px;width:min(100%,54vh);aspect-ratio:1;border:8px solid #fcfcff;border-bottom-width:22px;object-fit:cover}
+#album{width:min(92vw,88dvh,730px)}
+#album #photoStage{display:flex;align-items:center;justify-content:center;width:100%;height:max(140px,min(62dvh,100dvh - 250px,113vw));margin:0 0 10px;padding:0;border:none;border-radius:4px;background:none;box-shadow:none;transform:none;cursor:zoom-in;touch-action:pan-y}
+#large{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;background:#fcfcff;border:6px solid #fcfcff;border-bottom-width:16px;box-shadow:0 10px 28px #010c2070}
+#album.enlarged{width:98vw;max-width:98vw;background:#051226f5;padding:10px 5px}
+#album.enlarged header{padding:0 10px}
+#album.enlarged #photoStage{height:calc(95dvh - 114px);cursor:zoom-out}
+#album.enlarged #large{border:0}
+#album.enlarged footer,#album.enlarged #caption{display:none}
+@media(max-height:550px) and (min-aspect-ratio:1/1){
+ #album{width:94vw;padding:10px 15px}
+ #album #photoStage{height:calc(95dvh - 131px)}
+ #album #caption{display:none}
+ #album .pager{float:left}
+ #album footer{justify-content:flex-end}
+ #album.enlarged .pager{float:none}
+}
 #closeAlbum{padding:0;margin-left:auto;font-size:23px;background:none;border:none;box-shadow:none}
 #album header,#album footer,.pager{display:flex;align-items:center;gap:8px;justify-content:center}
 #album header{font-weight:500;letter-spacing:.12em;font-size:15px;margin-top:-7px;margin-bottom:11px}
 .pager button{border:none;background:transparent;padding:0;font:24px Georgia;box-shadow:none;height:30px}
-.pager span{font:italic 15px Georgia;letter-spacing:.085em;min-width:52px}
+#counter{font:italic 15px Georgia;letter-spacing:.068em;color:#c2daef;border-left:1px solid #b8ddf251;padding-left:12px;margin-left:5px}
+#prints{display:flex;align-items:center;gap:9px}
+#prints button{border:1px solid #d0e8ff45;border-radius:7px;padding:2px;width:46px;height:48px;min-width:0;opacity:.75}
+#prints img{display:block;width:100%;height:100%;object-fit:cover;border-radius:4px;pointer-events:none}
+#prints button[aria-pressed=true]{border-color:#ffdd9d;box-shadow:0 0 0 1px #ffdfab88;opacity:1}
+#prints button:hover{opacity:1}
+#album.enlarged .pager{gap:16px}
+#album.enlarged #prints{display:none}
+@media(max-width:430px){
+ #album:not(.enlarged){padding:13px}
+ #album #photoStage{height:min(112vw,100dvh - 252px)}
+ #album.enlarged #photoStage{height:calc(95dvh - 114px)}
+ #album .pager{gap:4px}
+ #album .pager>button{padding:0 3px;min-width:28px}
+ #prints{gap:6px}
+ #prints button{width:clamp(34px,11vw,44px);height:clamp(39px,12vw,48px)}
+}
+@media(max-height:550px) and (min-aspect-ratio:1/1){
+ #prints{gap:5px}
+ #prints button{width:29px;height:32px}
+ #album .pager{gap:2px}
+ #album .pager>button{min-width:29px}
+ #album footer button{padding:0 10px;white-space:nowrap;font-size:12px;height:33px}
+}
+@media(max-height:550px) and (min-aspect-ratio:1/1) and (max-width:460px){
+ #prints{display:none}
+}
+@media(max-height:600px) and (max-aspect-ratio:1/1){
+ #album #caption{font-size:11px;margin:8px 0 12px}
+}
 #save{background:#d9ecff;color:#142542}
 #caption{margin:13px 0 17px;color:#bccde5;font-size:12px}
 @media(max-width:550px){#controls{gap:6px}#controls button{padding:0 11px;gap:4px;font-size:12px}#controls #full{padding:0}#controls #pictures span,#controls #music span{display:none}}
@@ -219,7 +263,7 @@ dialog::backdrop{backdrop-filter:blur(9px);background:rgba(2,10,27,.65)}
 #voyage #spot{min-width:93px;padding:0 6px;color:#ffedbf;gap:8px}
 #voyage #number{font:italic 14px Georgia,serif;color:#bed4eb;letter-spacing:.04em}
 #voyage #locationHint{display:block;font-size:11.5px;text-shadow:0 1px 4px #021334,0 0 8px #001a39;color:#eff8ff;letter-spacing:.055em;margin:8px 0 0 3px;white-space:nowrap}
-#voyage #help{width:236px;max-width:82vw;position:absolute;top:49px;padding:14px 17px;border:1px solid #cceeff52;background:#0a1a33df;border-radius:18px;backdrop-filter:blur(18px);box-shadow:0 12px 50px #03142455}
+#voyage #help{width:236px;max-height:calc(100dvh - 120px);overflow-y:auto;max-width:82vw;position:absolute;top:49px;padding:14px 17px;border:1px solid #cceeff52;background:#0a1a33df;border-radius:18px;backdrop-filter:blur(18px);box-shadow:0 12px 50px #03142455}
 #help p{font-size:12px;line-height:1.85;margin:0;color:#c6ddf5}
 #help label{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:13px;cursor:pointer}
 #help input{margin:0;accent-color:#f6d691;width:16px;height:16px}
@@ -234,11 +278,55 @@ dialog::backdrop{backdrop-filter:blur(9px);background:rgba(2,10,27,.65)}
 @media(max-width:800px) and (min-aspect-ratio:1/1){#controls span{display:none}#controls button{min-width:39px;padding:0}}
 @media(max-height:600px) and (min-aspect-ratio:1/1){#voyage{left:10px;top:10px}#voyage #locationHint{display:none}}
 @media(max-width:550px) and (min-aspect-ratio:4/5) and (max-aspect-ratio:1/1){#controls{bottom:max(12px,env(safe-area-inset-bottom));right:50%;top:auto;transform:translateX(50%)}}
+/* Show the four firework choices only during an active display. */
+#trail #sky[aria-pressed=true]{color:#ffedbd;background:#70452199;box-shadow:inset 0 0 0 1px #fbd68947}
+#trail #sky[aria-pressed=true]::before{content:"";width:8px;height:8px;margin:0 3px;border-radius:2px;background:#ffe4aa}
+#trail:has(#sky[aria-pressed=true]) #bear.lit::after{display:none}
+#fireworkStyles{display:flex;align-items:center;gap:2px;margin-left:5px}
+#fireworkStyles::before{content:"";width:1px;height:17px;background:#e1edff47;margin-right:6px}
+#trail #fireworkStyles button{padding:0 9px;gap:6px;letter-spacing:.06em}
+#trail #fireworkStyles button::before{display:none}
+#trail #fireworkStyles svg{width:17px;height:17px;stroke:var(--spark)}
+#trail #fireworkStyles [aria-pressed=true]{background:#d5ecff23;box-shadow:inset 0 0 0 1px var(--spark);color:#fff}
+#trail #fireworkStyles [aria-pressed=true] svg{filter:drop-shadow(0 0 3px var(--spark))}
+#fireworkStyles button:nth-child(1){--spark:#fac8ff}
+#fireworkStyles button:nth-child(2){--spark:#ffcf78}
+#fireworkStyles button:nth-child(3){--spark:#93edff}
+#fireworkStyles button:nth-child(4){--spark:#ff9faf}
+/* Leave the stop button under the same fingertip as the start button. */
+@media(min-width:1060px) and (min-height:551px) and (min-aspect-ratio:1/1){
+ #fireworkStyles{position:absolute;left:calc(100% + 8px);bottom:-1px;margin:0;padding:2px 6px;border:1px solid #def7ff59;border-radius:40px;background:#0b2245bd;box-shadow:0 4px 17px #08286526}
+ #fireworkStyles::before{display:none}
+}
+@media(max-width:1059px) and (min-height:551px),(max-aspect-ratio:1/1){
+ #fireworkStyles{position:absolute;bottom:calc(100% + 7px);left:50%;transform:translateX(-50%);margin:0;padding:3px 5px;border:1px solid #def7ff52;border-radius:30px;background:#0b2245c9;box-shadow:0 4px 17px #08286526}
+ #fireworkStyles::before{display:none}
+ #trail #fireworkStyles button{height:35px;padding:0 10px}
+}
+@media(max-width:445px){
+ #sky .off .suffix{display:none}
+}
+@media(max-width:375px){
+ #trail #fireworkStyles button{gap:4px;padding:0 7px}
+}
+@media(max-height:550px) and (min-aspect-ratio:1/1){
+ #trail #sky span{display:inline}
+ #trail #sky:not([aria-pressed=true]) .off,#trail #sky[aria-pressed=true] .on,#trail #sky .suffix{display:none}
+ #trail #fireworkStyles button{padding:0 6px}
+}
+@media(max-height:550px) and (min-aspect-ratio:1/1) and (max-width:740px){
+ #trail #fireworkStyles button span{display:none}
+ #trail #fireworkStyles button{padding:0 8px}
+}
+@media(max-height:550px) and (min-aspect-ratio:1/1) and (max-width:540px){
+ #fireworkStyles{position:absolute;left:0;bottom:calc(100% + 5px);padding:3px 5px;margin:0;background:#0b2245cb;border-radius:30px}
+ #fireworkStyles::before{display:none}
+}
 </style>
 </head>
 <body>
 <div id="world" class="is-intro">
-<canvas id="scene" tabindex="0" role="img" aria-label="极光下的圣诞水晶球。点对岸人家，亮起窗灯和烟花。拖动环绕整个场景，滚轮或双指缩放，轻点扬雪，双击回到正面。方向键可调整视角，空格扬雪，Home 复位。按 C 近看小熊，B 递面包，W 许愿。按左右方括号切换特写。"></canvas>
+<canvas id="scene" tabindex="0" role="img" aria-label="极光下的圣诞水晶球。点夜空或按 F 开关烟花秀，轻点天空加放，长按天空绽放心形，按 Esc 停止。点对岸人家，亮起窗灯和烟花。拖动环绕整个场景，滚轮或双指缩放，轻点扬雪，双击回到正面。方向键可调整视角，空格扬雪，Home 复位。按 C 近看小熊，B 递面包，W 许愿。按左右方括号切换特写。"></canvas>
 <picture id="cover" hidden><source media="(max-aspect-ratio: 4/5)"><img id="still" alt=""></picture>
 </div>
 <div id="reveal-flash" aria-hidden="true"></div>
@@ -281,7 +369,9 @@ dialog::backdrop{backdrop-filter:blur(9px);background:rgba(2,10,27,.65)}
   <label><input id="lockSky" type="checkbox">固定远景</label>
   <p>拖动环看，松手即停。双指或滚轮拉近，点星盘回到湖边。</p>
   <p>点对岸的房子，看窗灯沿湖亮起，烟花从村边升空。</p>
-  <p>轻点小鹿唤醒它，也可以点雪屋、礼盒和树梢。点月亮换月相，点夜空放烟花。</p>
+  <p>点「夜空」看连续烟花，可选四种花色。点天空加放一朵，长按放爱心。按 F 开关烟花，Esc 停止。</p>
+  <p>点树上的相片看大图，左右滑动可翻看四张相片。</p>
+  <p>轻点小鹿唤醒它。雪屋、礼盒、树梢和月亮也能点。</p>
   <p>点法棍接面包，长按小熊许愿。点亮下方四颗星，可以再召唤流星雨。</p>
  </div>
  <div id="closeTools" hidden>
@@ -297,14 +387,20 @@ dialog::backdrop{backdrop-filter:blur(9px);background:rgba(2,10,27,.65)}
 <button id="bear" title="点轻松熊，看它挥手、伸懒腰、打盹。长按许愿" aria-label="轻松熊，轻点切换动作，长按或按 W 许愿" aria-keyshortcuts="W">轻松熊</button>
 <button id="lamp" title="切换雪灯和极光的颜色">雪灯</button>
 <button id="bells" title="摇响一对金铃">金铃</button>
-<button id="sky" title="点夜空的任意位置放烟花">夜空</button>
+<button id="sky" title="夜空 · 开启烟花秀（F）" aria-label="夜空，开启烟花秀" aria-pressed="false" aria-controls="fireworkStyles" aria-keyshortcuts="F"><span class="on">夜空</span><span class="off">停止<span class="suffix">烟花</span></span></button>
 <button id="wish" title="再许一次愿，召唤流星雨" disabled>许愿</button>
+<div id="fireworkStyles" role="group" aria-label="烟花花色" hidden>
+ <button aria-pressed="true" title="缤纷烟花" aria-label="缤纷烟花"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v6m0 8v6M2 12h6m8 0h6M5 5l4 4m6 6 4 4M5 19l4-4m6-6 4-4"/><circle cx="12" cy="12" r="1"/></svg><span>缤纷</span></button>
+ <button aria-pressed="false" title="金雨烟花" aria-label="金雨烟花"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 14C1 4 8 3 12 7c4-4 11-3 10 7M6 17c-1-6 3-10 6-10s7 4 6 10M12 7v12M2 17v1m20-1v1M6 20v1m12-1v1"/></svg><span>金雨</span></button>
+ <button aria-pressed="false" title="冰晶烟花" aria-label="冰晶烟花"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 3 3-3M9 20l3-3 3 3M3 10l4-1-1-4M21 10l-4-1 1-4M3 14l4 1-1 4M21 14l-4 1 1 4"/></svg><span>冰晶</span></button>
+ <button aria-pressed="false" title="爱心烟花" aria-label="爱心烟花"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C8 17 2 13 2 8.5A5.5 5.5 0 0 1 12 5.3a5.5 5.5 0 0 1 10 3.2C22 13 16 17 12 21Z"/></svg><span>爱心</span></button>
+</div>
 </nav>
 <p id="failure" hidden>当前显示静态预览。请开启硬件加速并刷新，或用支持 WebGL 2 的浏览器打开互动版。</p>
 <dialog id="album" aria-label="圣诞相片">
-<header>圣诞相片<button id="closeAlbum" aria-label="关闭">×</button></header>
-<img id="large" alt="圣诞树上的相片">
-<div class="pager"><button id="prev" aria-label="上一张">‹</button><span id="counter">1 / 4</span><button id="next" aria-label="下一张">›</button></div>
+<header>圣诞相片<span id="counter" aria-live="polite">1 / 4</span><button id="closeAlbum" aria-label="关闭">×</button></header>
+<button id="photoStage" aria-label="放大相片" aria-pressed="false"><img id="large" alt="圣诞树上的相片" draggable="false"></button>
+<div class="pager"><button id="prev" aria-label="上一张">‹</button><div id="prints" role="group" aria-label="四张相片"></div><button id="next" aria-label="下一张">›</button></div>
 <p id="caption" role="status"></p>
 <footer><button id="change">更换相片</button><button id="save">保存网页</button></footer>
 <input type="file" id="pick" accept="image/jpeg,image/png,image/webp,image/avif" multiple hidden>

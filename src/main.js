@@ -22,7 +22,7 @@ function unavailable(){
   // Use the current shoreline inside the very same opening on non-WebGL devices.
   const cover=$('cover'),still=$('still'),source=cover.querySelector('source');
   source.srcset=tallScene;
-  still.src=wideScene;still.alt='雪地上的水晶球，湖对岸亮着暖窗，烟花在山谷上空绽放。';
+  still.src=wideScene;still.alt='水晶球里的圣诞树上挂着演出相片，湖对岸亮着暖窗。';
   cover.hidden=false;canvas.hidden=true;
   const ready=still.decode().catch(()=>{}).then(dream.ready);
   const done=()=>{
@@ -95,9 +95,9 @@ full.addEventListener('click',async()=>{
 document.addEventListener('fullscreenchange',()=>toggle(full,!!document.fullscreenElement,document.fullscreenElement?'退出全屏':'全屏'));
 
 function init(){
-  const {draw,resize,photos,pick,activate}=makeScene(canvas);
+  const {draw,resize,photos,pick,activate,fireworks}=makeScene(canvas);
   const discovered=new Set();
-  const album=setupPictures(photos,()=>{manual();if(inspecting||Math.abs(angle)>.8)reset()});
+  const album=setupPictures(photos,manual);
   const lockSky=$('lockSky');
   function layout(){
     if(canvas.hidden)return;
@@ -117,6 +117,8 @@ function init(){
   const melting=()=>showing;
   const fingers=new Map();
   let press=null,gap=0,hold=null,nextWish=-1,ignoreClick=false;
+  const sky=$('sky'),styles=$('fireworkStyles');
+  fireworks.reducedMotion=calm;
   const bear=$('bear');
   const detail=$('detail');
   let inspecting=false,close=0,index=0,touring=false,tourSpeed=0;
@@ -178,6 +180,41 @@ function init(){
   bear.title='轻点挥手、伸懒腰或打盹，点法棍接面包，长按许愿';
   bear.setAttribute('aria-label',bear.title+'，按 B 递面包，按 W 许愿');
   bear.setAttribute('aria-keyshortcuts','B W');
+  function refreshSky(){
+    const active=fireworks.active;
+    styles.hidden=!active;
+    toggle(sky,active,active?'停止烟花':'夜空，开启烟花秀');
+    sky.title=active?'停止烟花（Esc）':'夜空 · 开启烟花秀（F）';
+    for(let i=0;i<styles.children.length;i++){
+      styles.children[i].setAttribute('aria-pressed',String(i===fireworks.theme));
+    }
+  }
+  function toggleFireworks(){
+    manual();
+    if(fireworks.active){
+      fireworks.stop(t);
+      if(styles.contains(document.activeElement))sky.focus({preventScroll:true});
+    }else{
+      // Open up the sky from a close-up without turning the scene.
+      if(inspecting){inspect(false);target=angle}
+      fireworks.start(t);
+      discover('sky');
+    }
+    refreshSky();
+  }
+  for(const [i,button] of [...styles.children].entries()){
+    button.onclick=()=>{
+      manual();
+      fireworks.choose(i,t);
+      refreshSky();
+    };
+  }
+  function lightSky(x,y,heart){
+    fireworks.aim(x,y,t,heart);
+    refreshSky();
+    discover('sky');
+  }
+  refreshSky();
   function stopHold(){
     if(hold)activate('cancel');
     hold=null;bear.classList.remove('charging');
@@ -225,7 +262,7 @@ function init(){
     dream.enter(point);show(true);
   }
   begin.onclick=e=>start(e.detail?{x:e.clientX/innerWidth,y:1-e.clientY/innerHeight}:{x:.5,y:.5});
-  // A direct preview link opens at the baker. Ordinary launches and
+  // Deep links can open at a stop, the fireworks or album. Ordinary launches and
   // replays always keep the tap-to-thaw opening.
   const preview=history.state?.globePreview;
   const direct=location.hash.slice(1),spot=stops.findIndex(s=>s.id===direct);
@@ -236,8 +273,9 @@ function init(){
       if(preview.close){inspect(true,Math.max(0,stops.findIndex(s=>s.label===preview.place)));angle=target;close=1}
       show(false);
     }
-  }else if(direct==='globe'){
+  }else if(['globe','fireworks','photos'].includes(direct)){
     waiting=false;t=frontTime;show(false);
+    if(direct==='fireworks')toggleFireworks();
   }else if(direct==='baker'||location.pathname==='/baker'||spot>=0){
     waiting=false;
     t=frontTime;
@@ -256,7 +294,7 @@ function init(){
     stopHold();nextWish=-1;ignoreClick=false;
     bear.classList.remove('sent');
     shake=-30;
-    activate('reset');
+    activate('reset');refreshSky();
     discovered.clear();$('wish').disabled=true;
     for(const btn of $('trail').children)btn.classList.remove('lit');
     fingers.clear();press=null;
@@ -283,6 +321,7 @@ function init(){
   function interact(key,x,y){
     if(typeof key==='number'){album.open(key);return}
     if(key==='snow'){swirl();return}
+    if(key==='sky'){lightSky(x,y,false);return}
     if(key==='rose'){activate(key,x,y,t);reset();return}
     if(key==='bread'){activate('bread',0,0,t);discover('bear');return}
     if(key==='wish'){wishShow();return}
@@ -319,14 +358,15 @@ function init(){
   for(const type of ['pointerup','pointercancel','lostpointercapture'])bear.addEventListener(type,e=>{
     if(hold?.id===e.pointerId)stopHold();
   });
-  for(const btn of $('trail').children)btn.addEventListener('click',e=>{
+  for(const btn of $('trail').querySelectorAll(':scope > button'))btn.addEventListener('click',e=>{
     if(waiting||melting()||(btn===bear&&e.detail&&ignoreClick))return;
+    if(btn===sky){toggleFireworks();return}
     manual();
     // Bring hidden ornaments back into view when using the shortcuts.
     if(inspecting&&['bells','lamp','bear'].includes(btn.id)){
       const dest=stops.findIndex(s=>s.id===btn.id);
       if(index!==dest)inspect(true,dest);
-    }else if(!['sky','wish'].includes(btn.id))faceFront();
+    }else if(btn.id!=='wish')faceFront();
     const wide=innerWidth/innerHeight>1.25;
     interact(btn.id,wide?.18+Math.random()*.08:.25+Math.random()*.12,wide?.325:.235);
   });
@@ -343,9 +383,10 @@ function init(){
       const picked=pick(e.clientX/innerWidth,e.clientY/innerHeight,e.pointerType==='touch');
       if(picked==='bear'){press.bear=true;beginHold(e)}
       if(picked==='bread')press.bread=true;
+      if(picked==='sky')press.sky=t;
     }
   });
-  canvas.addEventListener('contextmenu',e=>{if(press?.bear||hold)e.preventDefault()});
+  canvas.addEventListener('contextmenu',e=>{if(press?.bear||press?.sky!=null||hold)e.preventDefault()});
   canvas.addEventListener('pointermove',e=>{
     const p=fingers.get(e.pointerId);
     if(!p){
@@ -353,7 +394,7 @@ function init(){
         if(!calm)activate('look',e.clientX/innerWidth,e.clientY/innerHeight,t);
         const key=pick(e.clientX/innerWidth,e.clientY/innerHeight);
         const hint=typeof key==='number'?'查看或更换相片':key==='snow'?'轻点扬雪，拖动环绕':
-          key==='bread'?'点法棍，轻松熊会递给你一根面包':key==='bear'?'点轻松熊切换动作，长按许愿':({shore:'点对岸人家，亮起窗灯和烟花',deer:'点小鹿，看它睡眼惺忪地抬头',tree:'点亮树梢，切换灯串',house:'开关木门，让炉火亮起来',gift:'打开礼物盒',moon:'点月亮，变换月相',rose:'转动星盘，回到湖畔'})[key]||$(key)?.title||'轻点探索';
+          key==='bread'?'点法棍，轻松熊会递给你一根面包':key==='bear'?'点轻松熊切换动作，长按许愿':({sky:fireworks.active?'轻点加放一朵，长按放爱心':'轻点开启烟花秀，长按放爱心',shore:'点对岸人家，亮起窗灯和烟花',deer:'点小鹿，看它睡眼惺忪地抬头',tree:'点亮树梢，切换灯串',house:'开关木门，让炉火亮起来',gift:'打开礼物盒',moon:'点月亮，变换月相',rose:'转动星盘，回到湖畔'})[key]||$(key)?.title||'轻点探索';
         if(canvas.title!==hint){
           canvas.title=hint;canvas.style.cursor=key==='snow'?'grab':'pointer';
         }
@@ -377,7 +418,9 @@ function init(){
   function release(e){
     if(!fingers.delete(e.pointerId))return;
     if(hold?.id===e.pointerId)stopHold();
-    if(press&&e.type==='pointerup'&&(press.bear||e.timeStamp-press.stamp<550)){
+    if(press?.sky!=null&&e.type==='pointerup'){
+      lightSky(press.x/innerWidth,press.y/innerHeight,e.timeStamp-press.stamp>=550);
+    }else if(press&&e.type==='pointerup'&&(press.bear||e.timeStamp-press.stamp<550)){
       const x=e.clientX/innerWidth,y=e.clientY/innerHeight;
       interact(press.bear?'bear':press.bread?'bread':pick(x,y,e.pointerType==='touch'),x,y);
     }
@@ -401,6 +444,9 @@ function init(){
     }
     if(e.key==='Escape'&&!$('help').hidden){hiddenTips();return}
     if(e.target===lockSky&&e.key===' ')return;
+    if(!melting()&&!hold&&!e.repeat&&(e.code==='KeyF'||(e.key==='Escape'&&fireworks.active))){
+      e.preventDefault();toggleFireworks();return;
+    }
     if(e.key==='Escape'&&touring){tour(false);return}
     if(!melting()&&!e.repeat&&!hold&&['BracketLeft','BracketRight'].includes(e.code)){
       e.preventDefault();choose(e.code==='BracketLeft'?-1:1);return;
@@ -440,9 +486,13 @@ function init(){
     if(canvas.hidden)return;
     const dt=previous?clamp((ms-previous)/1000,0,.14):0;
     previous=ms;
-    if(album.dialog.open){requestAnimationFrame(tick);return}
+    if(album.dialog.open||document.hidden){requestAnimationFrame(tick);return}
     t+=dt;
     if(hold)advanceHold();
+    if(press?.sky!=null&&t-press.sky>=.55){
+      lightSky(press.x/innerWidth,press.y/innerHeight,true);
+      press=null;
+    }
     if(t>nextWish&&bear.classList.contains('sent'))bear.classList.remove('sent');
     if(showing&&dream.advance()){
       show(false);
@@ -478,6 +528,7 @@ function init(){
     draw(calm?frontTime+wind:t,angle,zoom,storm,wind,tilt,.43*storm,-1,null,t,t,close,view,lockSky.checked);
     if(!sceneReady){
       sceneReady=true;dream.ready();$('cover').hidden=true;
+      if(direct==='photos'&&!waiting)album.open(0);
       if(waiting&&begin.earlyTap)start(begin.earlyTap);
     }
     requestAnimationFrame(tick);

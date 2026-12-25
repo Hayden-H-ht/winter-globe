@@ -4,15 +4,19 @@
 
 ## 在线入口
 
-[雪花开场](https://hayden-h-ht.github.io/winter-globe/) · [直接看全景](https://hayden-h-ht.github.io/winter-globe/圣诞水晶球.html#globe) · [近看小鹿](https://hayden-h-ht.github.io/winter-globe/圣诞水晶球.html#deer)
+[雪花开场](https://hayden-h-ht.github.io/winter-globe/) · [直接看全景](https://hayden-h-ht.github.io/winter-globe/圣诞水晶球.html#globe) · [湖畔烟花秀](https://hayden-h-ht.github.io/winter-globe/圣诞水晶球.html#fireworks) · [圣诞相片](https://hayden-h-ht.github.io/winter-globe/圣诞水晶球.html#photos) · [近看小鹿](https://hayden-h-ht.github.io/winter-globe/圣诞水晶球.html#deer)
 
 拖动环看雪山、湖面和村庄，松手即停。想让湖岸停在当前角度，可以打开左上角的「？」并勾选「固定远景」。只有点击「环绕」才会自动转动。
 
-![雪山、湖面和枕雪眠鹿](隔岸烟火人家.jpg)
+点「夜空」或轻触天空，湖两岸会持续绽放烟花。可切换缤纷、金雨、冰晶、爱心四种花色。轻点天空加放一朵，长按放爱心。点「停止烟花」或按 Esc 收起烟花，按 F 可随时开关。
+
+点树上的照片或「相片」，可以按缩略图选看四张演出照片。轻点大图放大或还原，左右滑动或按方向键翻页。打开相册会暂停烟花，关闭后从原处继续。
+
+![月亮、雪山与湖畔烟花秀](湖畔烟花秀.jpg)
 
 ## 本地运行
 
-打开 `圣诞水晶球.html` 即可离线体验。打开 `近看枕雪眠鹿.html` 可直接看小鹿特写。两个文件应放在同一目录。
+直接打开 `圣诞水晶球.html` 即可离线体验。将 `湖畔烟花秀.html`、`圣诞相片.html` 和 `近看枕雪眠鹿.html` 与主网页放在同一目录，也可以从这些入口直接打开对应场景。
 
 开发预览使用以下命令。
 

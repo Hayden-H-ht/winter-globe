@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {bearing,projectedX,quay} from './shore.js';
+import {fireworks} from './fireworks.js';
 import {TAU} from './kit.js';
 
 const sin=Math.sin,cos=Math.cos,exp=Math.exp,smooth=T.MathUtils.smoothstep;
@@ -9,7 +10,14 @@ const palettes=[
  [[.36,.45,1],[.97,.33,.51],[1,.67,.28]],       // peony and pistil
  [[.22,1,.714],[.05,.58,1],[.83,.96,1]],        // horsetail palms
  [[.67,.36,1],[.97,.48,.23],[1,.89,.56]],       // crackling stars
- [[1,.56,.17],[.18,.768,1],[1,.964,.82]]        // brocade
+ [[1,.56,.17],[.18,.768,1],[1,.964,.82]],       // brocade
+ [[1,.118,.295],[1,.547,.73],[1,.87,.58]],      // double heart
+ [[.18,.65,1],[.477,.95,1],[.96,.99,1]]         // six-armed crystal
+];
+const themes=[null,
+ [[1,.495,.083],[1,.773,.231],[1,.94,.704]],
+ [[.087,.517,1],[.159,.932,.96],[.918,.95,1]],
+ [[1,.097,.288],[1,.378,.625],[1,.79,.456]]
 ];
 function rand(seed){
   return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
@@ -18,7 +26,7 @@ function rand(seed){
 // the same firework reproducible at every frame rate and during video export.
 function shell(mode){
   const r=rand(476815+mode*579),stars=[];
-  const count=[107,141,171,116,109,177][mode];
+  const count=[107,141,171,116,109,177,162,198][mode];
   for(let j=0;j<count;j++){
     const z=2*(j+.5)/count-1,a=j*2.39996323+mode*.273;
     const f=Math.sqrt(1-z*z);
@@ -47,6 +55,26 @@ function shell(mode){
     }else if(mode===4){
       trail=10;speed*=.81;color=0;gravity=.038;
       snap=.54+.49*r();lifetime=snap+.89;
+    }else if(mode===6){
+      // Parametric double heart, drawn from the cusp outwards.
+      const outside=j<106,angle=outside?TAU*j/106:TAU*(j-106)/56;
+      x=sin(angle)**3;
+      y=(13*cos(angle)-5*cos(2*angle)-2*cos(3*angle)-cos(4*angle)+2)/16;
+      speed=(outside?1:.6)*(.988+.027*r());
+      delay=outside?.014:.178;trail=11;scatter=.004;
+      color=outside?(j%6===0?1:0):2;
+      gravity=.022;lifetime=1.83+.294*r();
+    }else if(mode===7){
+      // Six radial axes, each with two pairs of forked ice crystals.
+      const ray=Math.floor(j/33)*TAU/6+.125,k=j%33;
+      const branch=k-13,level=branch<10?.49:.72;
+      const len=k<13?.078+k*.076:level+.038*(branch%5+1);
+      const off=k<13?0:((branch%10)<5?-1:1)*.046*(branch%5+1);
+      x=cos(ray)*len-sin(ray)*off;
+      y=sin(ray)*len+cos(ray)*off;
+      speed=1;delay=.05*len;trail=6;scatter=.003;
+      color=k===12||k%5===1?2:k<13?0:1;
+      gravity=.026;lifetime=1.46+.36*r();
     }else{
       const b=j*TAU/count;
       if(j%3===1){speed=.65+.12*r();x=cos(b);y=sin(b);color=1;delay+=.2}
@@ -60,8 +88,8 @@ function shell(mode){
 }
 const shells=palettes.map((_,i)=>shell(i));
 
-function starfield(scene,env){
-  const max=27000,geo=new T.BufferGeometry();
+function starfield(scene,env,renderer){
+  const max=56000,geo=new T.BufferGeometry();
   const vertices=new T.BufferAttribute(new Float32Array(max*3),3).setUsage(T.DynamicDrawUsage);
   const colors=new T.BufferAttribute(new Float32Array(max*4),4).setUsage(T.DynamicDrawUsage);
   geo.setAttribute('position',vertices);geo.setAttribute('tint',colors);
@@ -71,7 +99,7 @@ function starfield(scene,env){
       uniform float height,aspect;
       attribute vec4 tint;varying vec4 v;
       void main(){
-        gl_PointSize=max(1.,height*position.z);
+        gl_PointSize=max(1.,height*position.z*mix(.745,1.,smoothstep(.43,1.,aspect)));
         gl_Position=vec4(2.*position.x/aspect,position.y*2.-1.,.999,1.);
         v=tint;
       }`,
@@ -84,7 +112,53 @@ function starfield(scene,env){
       }`
   });
   const points=new T.Points(geo,mat);points.frustumCulled=false;
-  points.renderOrder=-14;scene.add(points);
+  // Keep the sparks separate from the stationary landscape. The same light
+  // pass supplies both the full-resolution sky and a broken reflection.
+  const lights=new T.Scene(),camera=new T.Camera();
+  lights.add(points);
+  const texture=new T.WebGLRenderTarget(1,1,{depthBuffer:false,
+    minFilter:T.LinearMipmapLinearFilter,generateMipmaps:true});
+  const layer=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+    uniforms:{fire:{value:texture.texture},waterline:env.waterline,aspect:env.aspect,
+      height:env.height,skyNoise:env.skyNoise,moon:env.moon},
+    transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,.999,1.);}`,
+    fragmentShader:`
+      uniform sampler2D fire,skyNoise;
+      uniform float waterline,aspect,height;
+      uniform vec4 moon;
+      varying vec2 v;
+      void main(){
+        float depth=waterline-v.y;
+        vec3 c;
+        if(depth<0.){
+          vec3 stars=textureLod(fire,v,0.).rgb;
+          vec3 fringe=textureLod(fire,v,1.65).rgb;
+          vec3 halo=textureLod(fire,v,3.36).rgb;
+          c=stars+fringe*.43+halo*.62;
+          c/=1.+.21*c;
+        }else{
+          // Frozen capillary ripples split the reflected light into short
+          // horizontal streaks. Only the light animates, never the water.
+          float span=depth/moon.w;
+          if(span>.142)discard;
+          vec2 p=vec2(v.x*aspect*29.,log(1.+span*19.)*62.);
+          float bands=textureLod(skyNoise,p/256.,0.).r;
+          float sparkle=textureLod(skyNoise,(p*vec2(2.9,1.71)+17.)/256.,0.).r;
+          float ripple=.71*bands+.29*sparkle;
+          vec2 uv=vec2(v.x+(sparkle-.5)*.018/aspect,
+            waterline+.067*moon.w+span*3.66+(ripple-.5)*.184);
+          float lod=clamp(log2(height*.006),1.3,4.);
+          vec3 reflection=textureLod(fire,uv,lod).rgb;
+          vec3 haze=textureLod(fire,uv,lod+1.5).rgb;
+          c=(reflection*1.43+haze*.65)*(.175+1.06*smoothstep(.31,.84,ripple));
+          c*=smoothstep(.002,.012,span)*(1.-smoothstep(.061,.141,span));
+        }
+        gl_FragColor=vec4(c,1.);
+      }`
+  }));
+  layer.frustumCulled=false;layer.renderOrder=-14;
+  scene.add(layer);
   let used=0;
   return {
     dot(x,y,r,c,alpha){
@@ -92,24 +166,34 @@ function starfield(scene,env){
       vertices.setXYZ(used,x,y,r);colors.setXYZW(used++,c[0],c[1],c[2],alpha);
     },
     flush(){
-      geo.setDrawRange(0,used);points.visible=used>0;
+      geo.setDrawRange(0,used);layer.visible=used>0;
       if(used){
         for(const a of [vertices,colors]){
           a.clearUpdateRanges();a.addUpdateRange(0,used*a.itemSize);a.needsUpdate=true;
         }
+        const h=env.height.value;
+        texture.setSize(Math.round(h*env.aspect.value),h);
+        const target=renderer.getRenderTarget(),shadows=renderer.shadowMap.enabled;
+        renderer.shadowMap.enabled=false;
+        renderer.setRenderTarget(texture);
+        renderer.render(lights,camera);
+        renderer.setRenderTarget(target);
+        renderer.shadowMap.enabled=shadows;
       }
       used=0;
     }
   };
 }
 
-export function winterSky(scene,env,ambientShow=false){
-  const {dot,flush}=starfield(scene,env);
+export function winterSky(scene,env,renderer,ambientShow=false){
+  const {dot,flush}=starfield(scene,env,renderer);
+  const show=fireworks(env);
   const white=[1,.96,.82],ice=[.38,.78,1],gold=[1,.46,.117];
   const taps=[];
   let next=0,finale=-100;
   function burst(x,y,t,finish=false,ignited=false){
-    if(t===null){taps.length=0;next=0;finale=-100;response=null;env.wake.value.set(0,-100);return}
+    if(t===null){show.reset();taps.length=0;next=0;finale=-100;response=null;env.wake.value.set(0,-100);return}
+    if(!finish&&!ambientShow){show.aim(x,y,t);return}
     if(finish)finale=t;
     const a=bearing(env,x);
     taps.push({a,y:Math.max(.586,Math.min(.889,1-y)),born:t+(ignited?0:.42),mode:finish?5:next++%6,ignited});
@@ -140,9 +224,9 @@ export function winterSky(scene,env,ambientShow=false){
     const tint=palettes[mode][0],shine=env.shoreGlow.value;
     if(strength>Math.max(shine.x,shine.y,shine.z))shine.set(tint[0]*strength,tint[1]*strength,tint[2]*strength,a);
   }
-  function bloom(mode,cx,cy,age,span,level,ignited=false,baseX=cx+(cx<0?1:-1)*.34*span){
+  function bloom(mode,cx,cy,age,span,level,ignited=false,baseX=cx+(cx<0?1:-1)*.34*span,theme=0){
     if(age<-.62||age>3.55)return;
-    const colors=palettes[mode];
+    const colors=themes[theme]||palettes[mode];
     if(!ignited&&age<.34){
       for(let j=0;j<73;j++){
         const k=j/72,t=age-k*.327;
@@ -155,15 +239,15 @@ export function winterSky(scene,env,ambientShow=false){
       }
     }
     if(age<0)return;
-    dot(cx,cy,span*(.91+age*.39),colors[0],level*.46*exp(-age*4.3));
-    dot(cx,cy,.041+age*.052,white,level*1.8*exp(-age*10));
-    const visible=level*smooth(age,0,.089);
+    dot(cx,cy,span*(.91+age*.39),colors[0],level*.285*exp(-age*4.3));
+    dot(cx,cy,.041+age*.052,white,level*1.07*exp(-age*10));
+    const visible=level*smooth(age,0,.125);
     const sparks=shells[mode];
     for(let j=0;j<sparks.length;j++){
       const s=sparks[j],u=age-s.delay;
       if(u<0||u>s.lifetime+.28)continue;
       const c=colors[s.color];
-      const tail=(mode===0?.932:mode===1?.264:mode===3?.679:.513);
+      const tail=mode===0?.932:mode>=6?.182:mode===1?.264:mode===3?.679:.513;
       const decay=1-smooth(u,s.lifetime*.36,s.lifetime+.19);
       const alpha=visible*decay*(.77+.27*s.seed);
       if(alpha<.004)continue;
@@ -179,7 +263,7 @@ export function winterSky(scene,env,ambientShow=false){
         const shimmer=.737+.263*sin(s.wobble*8.+t*16.+k);
         const color=k===0&&j%9===0?white:ember;
         const gain=k===0?1.86:k===1?.84:.537*(1-v)*(1-v*.89);
-        dot(x,y,k===0?.0055+.0013*s.seed:.0043-.0015*v,color,gain*alpha*shimmer);
+        dot(x,y,k===0?.0055+.0013*s.seed:.0043-.0015*v,color,gain*alpha*shimmer*smooth(t,0,.080));
         if(k===0&&j%4===0)dot(x,y,.018,c,alpha*.168);
       }
       if(s.snap&&u>s.snap){
@@ -238,7 +322,7 @@ export function winterSky(scene,env,ambientShow=false){
   burst.draw=()=>{
     const aspect=env.aspect.value,time=env.time.value,now=env.clock.value,age=now-finale;
     const ratio=Math.min(1,aspect*.987),wide=smooth(aspect,.69,1.39);
-    // Do not put another show behind the last, uninterrupted shooting star.
+    // Give the wishing star room while the automatic display continues softly.
     const quiet=age<0?1:smooth(age,3.27,4.2);
     env.shoreGlow.value.set(0,0,0,0);
     const elapsed=response?now-response.start:Infinity;
@@ -269,10 +353,13 @@ export function winterSky(scene,env,ambientShow=false){
       if(Math.abs(x)>aspect*.5+.29)continue;
       bloom(shot.mode,x,shot.y,elapsed,.147*Math.min(1,aspect*1.3),1.135,shot.ignited);
     }
+    // Wishes still cross the sky above a quieter chorus.
+    show.draw(now,bloom,.42+.58*quiet);
     if(age>.84&&age<5){
       meteor(age-.91,0);meteor(age-1.58,1);meteor(age-2.02,2);
     }
     flush();
   };
+  burst.show=show;
   return burst;
 }

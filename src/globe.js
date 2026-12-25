@@ -79,7 +79,7 @@ export function makeScene(canvas,film=null){
   bed.geometry.setAttribute('color',new T.BufferAttribute(tones,3));
   actions.deer=-100;
   photos.ready=Promise.all([photos.ready,deer.ready,finishing.ready,actions.ready,env.horizonReady]);
-  const burst=winterSky(scene,env,Boolean(film));
+  const burst=winterSky(scene,env,renderer,Boolean(film));
   const starFlight=wishingStar(scene,cam,burst);
   const anchor=new T.Vector3();
   function activate(key,x,y,now=actions.clock){
@@ -289,5 +289,5 @@ export function makeScene(canvas,film=null){
     }
     return key;
   }
-  return {draw,resize,renderer,photos,pick,activate};
+  return {draw,resize,renderer,photos,pick,activate,fireworks:burst.show};
 }
