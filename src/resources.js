@@ -25,14 +25,24 @@ export async function model(file){
 }
 export async function bitmap(url,raw=false){
   const source=take(url)||url;
-  const blob=source instanceof ArrayBuffer?new Blob([source],{type:url.includes('.png')?'image/png':'image/jpeg'}):null;
+  const type=url.includes('.webp')?'image/webp':url.includes('.png')?'image/png':'image/jpeg';
+  const blob=source.avif||(source instanceof ArrayBuffer?new Blob([source],{type}):null);
   if(typeof document!=='undefined'){
     const image=new Image();
     image.src=blob?URL.createObjectURL(blob):source;
-    try{await image.decode()}catch{throw Error('asset: image')}
+    try{await image.decode()}catch{
+      if(source.fallback)return bitmap(source.fallback,raw);
+      throw Error('asset: image');
+    }
     finally{if(blob)URL.revokeObjectURL(image.src)}
     return image;
   }
   const input=blob||await (await fetchAsset(source)).blob();
-  return createImageBitmap(input,raw?{colorSpaceConversion:'none'}:{});
+  try{return await createImageBitmap(input,raw?{colorSpaceConversion:'none'}:{})}
+  catch{
+    // An embedded browser can support AVIF in <img> but not in its worker.
+    // take() already consumed the alternative. Retry with the canonical URL.
+    if(source.fallback)return bitmap(source.fallback,raw);
+    throw Error('asset: image');
+  }
 }

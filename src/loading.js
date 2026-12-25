@@ -14,7 +14,16 @@ export async function prepareFiles(signal,report){
     return {files,code};
   }
   const sizes=JSON.parse($('files').textContent);
-  const work=Object.entries(sizes).sort((a,b)=>b[1]-a[1]);
+  const first=$('still');
+  const preferAvif=first.naturalWidth>0&&first.currentSrc.includes('.avif?');
+  const alternatives=preferAvif?JSON.parse($('alternatives').textContent):{};
+  const work=Object.entries(sizes).map(([key,bytes])=>{
+    const candidate=alternatives[key];
+    // Keep a single key for the renderer, even when a smaller wire format
+    // is available. On retry after an interrupted AVIF, use the WebP.
+    if(candidate&&!unfinished.has(candidate[0]))return [candidate[0],candidate[1],key];
+    return [key,bytes,key];
+  }).sort((a,b)=>b[1]-a[1]);
   const total=work.reduce((sum,[,n])=>sum+n,0);
   let received=0,code;
   const files={};
@@ -24,13 +33,13 @@ export async function prepareFiles(signal,report){
   }
   async function next(){
     while(work.length){
-      const [url,expected]=work.shift();
+      const [url,expected,key]=work.shift();
       // Every URL has a per-file content version. Keep completed assets
       // across retries and visits, including on a metered connection.
       // An interrupted 200 or a cached server error must be bypassed on retry.
       const cache=unfinished.has(url)?'reload':'force-cache';
       unfinished.add(url);
-      const response=await fetch(url,{signal,cache});
+      const response=await fetch(url,{signal,cache,priority:'low'});
       if(!response.ok||response.headers.get('Content-Type')?.includes('text/html'))throw Error('asset: '+response.status);
       const chunks=[];
       // Write complete model and image streams straight into transferable
@@ -58,7 +67,12 @@ export async function prepareFiles(signal,report){
       if(bytes<expected||(buffer&&bytes!==expected))throw Error('asset: incomplete');
       unfinished.delete(url);
       if(url===engine)code=new Blob(chunks,{type:'text/javascript'});
-      else files[url]=buffer.buffer;
+      else if(key===url)files[key]=buffer.buffer;
+      else files[key]={
+        avif:new Blob([buffer],{type:'image/avif'}),
+        // Blob workers have no hierarchical base for relative image URLs.
+        fallback:new URL(key,document.baseURI).href
+      };
     }
   }
   try{
@@ -71,8 +85,8 @@ export async function prepareFiles(signal,report){
   }
 }
 
-// Each tick follows actual bytes, a model decode or a frame acknowledgement.
-// The only timers here surface help or dismiss the completed bar.
+// The first meter reports just the ice. The scene has its own byte counter
+// and GPU milestones, and can never block the first gesture.
 export function progressBar(){
   const layer=$('prelude'),meter=$('load-track'),fill=$('load-fill'),label=$('load-stage');
   const number=$('load-percent'),actions=$('load-options'),retry=$('load-retry');
@@ -95,7 +109,7 @@ export function progressBar(){
     clearTimeout(stall);
     if(!retry.hidden)retry.hidden=true;
     if(value<100)stall=setTimeout(()=>{
-      label.textContent=value<78?'网络较慢，可重新加载':'场景准备较慢，可重试';
+      label.textContent='开场准备较慢，可重试';
       options(true);
     },14000);
   }
@@ -104,7 +118,7 @@ export function progressBar(){
     done=false;percent=-1;
     layer.hidden=false;layer.classList.remove('departing');
     actions.hidden=retry.hidden=true;
-    update(4,'正在准备雪夜');
+    update(12,'正在点亮冰晶');
     help=setTimeout(()=>{if(actions.hidden)options(false)},4800);
   }
   function fail(message){
@@ -120,13 +134,13 @@ export function progressBar(){
   function complete(next){
     clearTimeout(help);clearTimeout(stall);
     actions.hidden=true;
-    update(100,'雪夜已就绪');
+    update(100,'冰霜已就绪');
     done=true;
     fade=setTimeout(()=>{
       layer.classList.add('departing');
       next();
       fade=setTimeout(hide,495);
-    },310);
+    },155);
   }
   return {start,update,hide,complete,fail};
 }

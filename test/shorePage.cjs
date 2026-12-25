@@ -9,20 +9,21 @@ const offline=pathToFileURL(path.resolve('圣诞水晶球.html')).href;
 const desktop={width:1366,height:768},portrait={width:390,height:844};
 const stills=new Map([[desktop,'wide.webp'],[portrait,'tall.webp']]);
 
-async function checkStill(page,size){
+async function checkStill(page,size,sharp=false){
   await page.setViewportSize(size);
   await page.waitForSelector('#arrival:visible');
   await page.waitForSelector('#retry:visible');
   await page.waitForFunction(width=>{
     const photo=document.getElementById('still');
     return photo.complete && photo.naturalWidth===width;
-  },size===portrait?390:1080);
+  },sharp?(size===portrait?864:1920):(size===portrait?390:1080));
   await page.waitForTimeout(300);
   const still=page.locator('#still');
   assert(await still.isVisible());
   const src=await still.evaluate(el=>el.currentSrc);
   if(src.startsWith('data:')){
-    assert.equal(src,'data:image/webp;base64,'+fs.readFileSync(path.resolve('src/quick',stills.get(size)),'base64'));
+    const file=sharp?(size===portrait?'phone.webp':'landscape.webp'):stills.get(size);
+    assert(src==='data:image/webp;base64,'+fs.readFileSync(path.resolve(sharp?'src/first':'src/quick',file),'base64'));
   }else assert(new URL(src).pathname.endsWith('/'+stills.get(size)));
   assert.equal(await page.locator('#begin:visible,#voyage:visible,#detail:visible').count(),0);
   assert.equal(await page.locator('#sky:visible,#pictures:visible,#play:visible').count(),3);
@@ -97,12 +98,11 @@ async function checkStill(page,size){
     });
     await page.goto(offline);
     await page.waitForSelector('#world.ready');
-    await page.waitForSelector('#load-retry:visible');
-    assert(await page.locator('#begin').isHidden());
-    assert(await page.locator('#prelude').isVisible());
-    await page.click('#load-preview');
-    await checkStill(page,desktop);
-    await checkStill(page,portrait);
+    await page.waitForSelector('#begin:visible');
+    await page.waitForSelector('#prelude',{state:'hidden'});
+    await page.click('#begin');await page.click('#skip-thaw');
+    await checkStill(page,desktop,true);
+    await checkStill(page,portrait,true);
     console.log('PASS offline first load with WebGL disabled in both orientations');
   }finally{await fallback.close()}
 })().catch(error=>{console.error(error);process.exitCode=1});

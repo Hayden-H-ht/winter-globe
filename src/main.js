@@ -78,21 +78,46 @@ function init(){
   let live=null,attempt=null,slowTimer,fadeTimer;
   const cover=$('cover'),arrival=$('arrival'),retry=$('retry');
   const still=$('still');
-  // A tiny embedded landscape remains even if the connection drops just
-  // after the initial HTML. Swap it out when the responsive WebP arrives.
+  const light=new URLSearchParams(location.search).get('lite')==='1';
+  let frames=null,selected,enterScene;
+  const entered=new Promise(resolve=>{enterScene=resolve});
+  // A sharp render of this same front view sits behind the real, interactive
+  // frost. Only fetch the matching orientation. Once live, no more posters.
+  function selectFrame(){
+    if(!frames||live)return;
+    const [,frame,avif]=frames.find(([ratio])=>!ratio||matchMedia('(max-aspect-ratio:'+ratio+')').matches);
+    if(frame===selected)return;
+    selected=frame;
+    if(avif)$('modern').srcset=avif;
+    still.src=frame;
+  }
   function postcardImage(){
-    const loaded=still.complete&&still.naturalWidth>0;
+    const loaded=still.naturalWidth>0;
     $('world').classList.toggle('postal',!loaded);
     still.style.visibility=loaded?'':'hidden';
   }
-  function previewImage(){
-    // The full presentation never requests a low-resolution scene image.
+  function smallFrame(){
+    frames=null;
+    still.onerror=postcardImage;
+    const source=cover.querySelector('source[data-srcset]');
+    source.srcset=source.dataset.srcset;
+    still.src=still.dataset.src;
+  }
+  function previewImage(full=false){
     if(!still.hasAttribute('src')){
-      const source=cover.querySelector('source');
-      still.onload=still.onerror=postcardImage;
-      source.srcset=source.dataset.srcset;
-      still.src=still.dataset.src;
-    }
+      still.onload=postcardImage;
+      if(full){
+        frames=JSON.parse($('frames').textContent);
+        still.onerror=()=>{
+          if($('modern').hasAttribute('srcset')&&still.currentSrc.includes('.avif')){
+            $('modern').removeAttribute('srcset');
+            return;
+          }
+          smallFrame();
+        };
+        selectFrame();
+      }else smallFrame();
+    }else selectFrame();
     cover.hidden=false;
     cover.classList.remove('fading');
     postcardImage();
@@ -129,7 +154,7 @@ function init(){
   }
   let previousSize,resizeTimer;
   function layout(){
-    if(!live){card.resize();return}
+    if(!live){card.resize();selectFrame();return}
     const dims=size();
     if(previousSize===dims.join())return;
     previousSize=dims.join();
@@ -144,10 +169,14 @@ function init(){
     resizeTimer=setTimeout(layout,90);
   });
   function message(text,action){
-    $('loading').textContent=text;
+    if($('loading').textContent!==text)$('loading').textContent=text;
+    $('scene-progress').hidden=!!action;
+    if(!action){
+      $('scene-progress').setAttribute('aria-valuenow',progress);
+      $('scene-fill').style.width=progress+'%';
+    }
     retry.hidden=!action;
     if(action)retry.textContent=action;
-    arrival.classList.toggle('busy',!action);
     arrival.hidden=waiting||!!live;
   }
   function fallback(error,owner){
@@ -155,11 +184,8 @@ function init(){
     clearTimeout(slowTimer);clearTimeout(fadeTimer);
     live?.dispose();live=null;
     owner.abort();
-    if(loadingIntro){
-      dream.finish();
-      bar.fail(error.message.startsWith('asset:')?'下载中断，可重新加载':'3D 未能启动，请重试');
-    }
-    if(!loadingIntro)previewImage();
+    // An asset failure must never dismiss, reset or block the ice.
+    previewImage();
     document.body.classList.add('postcard');
     canvas.removeAttribute('data-engine');
     card.resize();wake();
@@ -174,29 +200,38 @@ function init(){
     console.warn('3D',error.message);
   }
   let workerMode=canOffload,progress=0;
+  function watchScene(owner){
+    clearTimeout(slowTimer);
+    if(waiting||live||!owner||owner.signal.aborted)return;
+    slowTimer=setTimeout(()=>{
+      if(!live&&owner===attempt)message('3D 加载较慢，可看相片或放烟花','重试');
+    },12000);
+  }
+  async function beforeLocal(){
+    if(waiting)await entered;
+    // Deliver the first set of controls before doing main-thread scene work.
+    await new Promise(done=>requestAnimationFrame(()=>setTimeout(done,0)));
+  }
   async function load(){
     if(live)return;
     // If the background renderer stopped reporting after transfer, a manual
     // retry should try the full page renderer instead of repeating the stall.
     if(attempt&&!attempt.signal.aborted&&progress>=78)workerMode=false;
     progress=0;
-    if(loadingIntro)bar.start();
     const owner=new AbortController(),old=attempt;
     attempt=owner;
     old?.abort();
-    clearTimeout(slowTimer);
-    message('3D 加载中 · 可点夜空或相片');
-    slowTimer=setTimeout(()=>{
-      if(!live&&owner===attempt)message('3D 仍在加载，可先体验轻量模式','重试');
-    },12000);
+    message('3D 雪景加载中');
+    watchScene(owner);
     const report=(value,stage)=>{
-      if(owner!==attempt||owner.signal.aborted)return;
+      if(owner!==attempt||owner.signal.aborted||live)return;
+      watchScene(owner);
+      if(progress===value)return;
       progress=value;
-      if(loadingIntro)bar.update(value,stage);
-      else if(!live)message(stage+' · '+value+'%');
+      message((value<78?'3D 雪景':stage)+' · '+value+'%');
     };
     try{
-      const scene=await renderer({measure:size,coarse,calm},workerMode,error=>fallback(error,owner),owner.signal,report);
+      const scene=await renderer({measure:size,coarse,calm,beforeLocal},workerMode,error=>fallback(error,owner),owner.signal,report);
       if(owner!==attempt||owner.signal.aborted){scene.dispose();return}
       clearTimeout(slowTimer);
       live=scene;
@@ -211,15 +246,9 @@ function init(){
       }
       if(inspecting&&!index)activate('bread',0,0,t);
       canvas.dataset.engine=workerMode?'worker':'page';
-      if(loadingIntro){
-        // A normal entry never exposes the placeholder. Prepare the full ice
-        // while the first frame is already waiting under it.
-        cover.hidden=true;card.clear();
-        document.body.classList.remove('postcard');
-        arrival.hidden=true;
-        await prepareOpening();
-        return;
-      }
+      progress=100;
+      $('scene-progress').setAttribute('aria-valuenow','100');
+      $('scene-fill').style.width='100%';
       // Keep the input plane, open album and all buttons mounted across the swap.
       requestAnimationFrame(()=>requestAnimationFrame(()=>{
         if(scene!==live)return;
@@ -230,27 +259,43 @@ function init(){
       }));
     }catch(error){fallback(error,owner)}
   }
+  let openingAttempt=0;
   async function prepareOpening(){
-    await dream.prepare();
-    if(!loadingIntro||attempt?.signal.aborted)return;
-    bar.complete(()=>{
-      loadingIntro=false;
-      dream.arm();
-    });
+    const ticket=++openingAttempt;
+    bar.start();
+    try{
+      await dream.prepare(bar.update);
+      if(!loadingIntro||ticket!==openingAttempt)return;
+      bar.complete(()=>{
+        loadingIntro=false;
+        dream.arm();
+      });
+    }catch{
+      bar.fail('冰霜未能启动，请重试');
+    }
   }
-  retry.onclick=$('load-retry').onclick=load;
+  retry.onclick=load;
+  $('load-retry').onclick=()=>{dream.finish();prepareOpening()};
   $('load-preview').onclick=()=>{
     if(!loadingIntro)return;
     loadingIntro=false;
-    if(!live)previewImage();
     bar.hide();dream.finish();start();
   };
   function boot(){
-    const light=new URLSearchParams(location.search).get('lite')==='1';
-    if(light){
-      previewImage();
-      message('轻量模式 · 可点夜空或相片','进入 3D');
-      if(loadingIntro){bar.start();bar.update(85,'正在凝结冰霜');prepareOpening()}
+    if(loadingIntro)prepareOpening();
+    previewImage(!light&&!directView);
+    if(light){message('轻量模式 · 可点夜空或相片','进入 3D');return}
+    if(!directView&&$('engine').dataset.url&&!(still.complete&&still.naturalWidth)){
+      // A high priority hint alone is not enough on throttled links. Let
+      // the first visible frame have the connection before starting meshes.
+      message('正在载入湖畔雪景');
+      const beginDownload=()=>{
+        clearTimeout(timer);
+        still.removeEventListener('load',beginDownload);
+        if(!attempt)load();
+      };
+      const timer=setTimeout(beginDownload,4400);
+      still.addEventListener('load',beginDownload,{once:true});
     }else load();
   }
   let frame=0;
@@ -390,7 +435,7 @@ function init(){
   function start(){
     if(!waiting)return;
     waiting=false;thawing=false;previous=0;
-    show();wake();
+    show();wake();enterScene();watchScene(attempt);
     if(!calm&&live)activate('greet',0,0,t);
   }
   begin.addEventListener('thaw',()=>{

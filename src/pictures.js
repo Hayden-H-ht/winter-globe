@@ -161,13 +161,15 @@ export function setupPictures(onOpen,onChange){
     html.querySelector('body').className='postcard';
     html.querySelector('#rendered')?.remove();
     html.querySelector('#arrival').hidden=true;
+    html.querySelector('#scene-progress').setAttribute('aria-valuenow','0');
+    html.querySelector('#scene-fill').removeAttribute('style');
     html.querySelector('#retry').hidden=true;
     html.querySelector('#save').disabled=false;
     html.querySelector('#scene').hidden=false;
     html.querySelector('#cover').className='';
     html.querySelector('#cover').hidden=true;
     html.querySelector('#still').removeAttribute('src');
-    html.querySelector('#cover source').removeAttribute('srcset');
+    html.querySelectorAll('#cover source').forEach(item=>item.removeAttribute('srcset'));
     html.querySelector('#still').hidden=false;
     html.querySelector('#controls').hidden=true;
     html.querySelector('#voyage').hidden=true;

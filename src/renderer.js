@@ -111,7 +111,7 @@ async function localScene(url,surface,options,onLost,signal,report){
   return scene;
 }
 
-export async function renderer({measure,coarse,calm},worker,onLost,signal,report){
+export async function renderer({measure,coarse,calm,beforeLocal},worker,onLost,signal,report){
   const {code,files}=await prepareFiles(signal,report);
   if(signal.aborted)throw Error('aborted');
   // A tablet can rotate before the last byte arrives.
@@ -134,7 +134,11 @@ export async function renderer({measure,coarse,calm},worker,onLost,signal,report
     }
     const offloaded=!!scene;
     if(!scene){
+      // Embedded WebKit may have to build geometry on the UI thread. Keep
+      // it out of the tap and melt window; the downloads still run in parallel.
+      await beforeLocal();
       if(signal.aborted)throw Error('aborted');
+      options.size=measure();
       scene=await localScene(url,surface,options,onLost,signal,report);
     }
     const dispose=scene.dispose;

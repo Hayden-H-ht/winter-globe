@@ -5,13 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="data:,">
 <meta name="theme-color" content="#06152d">
+<!-- first frame -->
 <title>雪山星愿 · 圣诞水晶球</title>
 <meta name="description" content="轻触冰霜，在雪夜里环绕水晶球。点夜空看湖畔烟花，轻触树上的相片，唤醒枕雪眠鹿，许一个流星愿望。">
 <style>
 * {box-sizing:border-box}
 body {margin:0;overflow:hidden;background:#06152d;color:#fff;font:14px/1.2 "Microsoft YaHei",system-ui,sans-serif;user-select:none}
 #world,#scene,#rendered,#still,#sparks,#intro-overlay{position:fixed;inset:0;width:100%;height:100%}
-#world{isolation:isolate;background:radial-gradient(ellipse at 45% 60%,#446ca3,#102c56 49%,#06152d)}
+#world{isolation:isolate}
+#world.postal{background:radial-gradient(ellipse at 45% 60%,#446ca3,#102c56 49%,#06152d)}
 #scene{display:block;outline:none;touch-action:none;cursor:grab}
 #scene:active{cursor:grabbing}
 #rendered,#still,#sparks{pointer-events:none;object-fit:cover}
@@ -141,7 +143,6 @@ animation:warm-touch .76s ease-out both}
 #intro-overlay.revealing .intro-center{opacity:0}
 #intro-overlay[hidden],#intro-overlay[hidden] *{animation:none}
 #intro-snow-canvas,#center-snowflake-canvas{display:block}
-@keyframes warmth{to{opacity:.64}}
 #intro-overlay .intro-hint{position:absolute;top:calc(100% + 14px);font-size:12px;letter-spacing:.24em;
   text-indent:.24em;color:#fff1d3;text-shadow:0 1px 4px #08152c;animation:introTitleIn .85s ease .52s both}
 #intro-overlay.revealing .intro-hint{animation:none;opacity:0}
@@ -337,13 +338,15 @@ dialog::backdrop{backdrop-filter:blur(9px);background:rgba(2,10,27,.65)}
 #arrival{position:fixed;left:max(16px,env(safe-area-inset-left));top:max(18px,env(safe-area-inset-top));display:flex;
   align-items:center;gap:9px;max-width:calc(100vw - 34px);font-size:12px;line-height:1.5;
   text-shadow:0 1px 4px #01091a;color:#e0eeff;letter-spacing:.055em;pointer-events:none}
-#arrival::before{content:"";width:7px;height:7px;border-radius:100%;background:#ffdca0;box-shadow:0 0 9px #ffd390}
-#arrival.busy::before{animation:warmth .75s ease infinite alternate}
+#arrival{padding:8px 13px;background:#04152cbd;border:1px solid #b5dbff33;border-radius:14px}
+#arrival .meter-label{display:grid;gap:5px;min-width:122px}
+#scene-progress{width:100%;height:2px;border-radius:3px;background:#c7e7ff36;overflow:hidden}
+#scene-fill{display:block;width:0;height:100%;background:linear-gradient(90deg,#cf9451,#ffe6ad);transition:width .16s}
+@media(prefers-reduced-motion:reduce){#scene-fill{transition:none}}
 #arrival #retry{pointer-events:auto;flex-shrink:0;height:36px;padding:0 12px}
 @media(min-aspect-ratio:4/5) and (max-width:920px){#arrival{max-width:calc(100vw - 215px);gap:6px;flex-wrap:wrap}}
 @media(max-width:550px) and (max-aspect-ratio:1/1){#arrival{max-width:calc(100vw - 34px)}}
 @media(max-width:355px){.postcard #controls #pictures span{display:none}}
-@media(prefers-reduced-motion:reduce){#arrival.busy::before{animation:none}}
 /* welcome */
 </style>
 </head>
@@ -351,10 +354,16 @@ dialog::backdrop{backdrop-filter:blur(9px);background:rgba(2,10,27,.65)}
 <!-- welcome -->
 <div id="world" class="is-intro">
 <canvas id="scene" tabindex="0" role="img" aria-label="极光下的圣诞水晶球。点夜空或按 F 开关烟花秀，轻点天空加放，长按天空绽放心形，按 Esc 停止。点对岸人家，亮起窗灯和烟花。拖动环绕整个场景，滚轮或双指缩放，轻点扬雪，双击回到正面。方向键可调整视角，空格扬雪，Home 复位。按 C 近看小熊，B 递面包，W 许愿。按左右方括号切换特写。"></canvas>
-<picture id="cover" hidden><source media="(max-aspect-ratio: 4/5)" data-srcset="@tall"><img id="still" data-src="@wide" alt="雪山下的圣诞水晶球" fetchpriority="high"></picture>
+<picture id="cover" hidden><source id="modern" type="image/avif"><source media="(max-aspect-ratio: 4/5)" data-srcset="@tall"><img id="still" data-src="@wide" alt="雪山下的圣诞水晶球" fetchpriority="high"></picture>
 <canvas id="sparks" width="1" height="1" aria-hidden="true"></canvas>
 </div>
-<div id="arrival" role="status" hidden><span id="loading">正在打开雪夜</span><button id="retry" hidden>重试</button></div>
+<div id="arrival" hidden>
+  <div class="meter-label">
+    <span id="loading">正在打开雪夜</span>
+    <span id="scene-progress" role="progressbar" aria-label="3D 雪景加载进度" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"><i id="scene-fill"></i></span>
+  </div>
+  <button id="retry" hidden>重试</button>
+</div>
 <div id="reveal-flash" aria-hidden="true"></div>
 <div id="intro-overlay" class="waiting-surface" aria-hidden="true" hidden>
   <canvas id="intro-snow-canvas"></canvas>

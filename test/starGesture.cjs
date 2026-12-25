@@ -16,6 +16,7 @@ const path=require('node:path'),fs=require('node:fs'),assert=require('node:asser
    await page.waitForSelector('#skip-thaw:visible');
    await page.mouse.click(304,215);
    await page.waitForSelector('#trail:visible');
+   await page.waitForSelector('#scene[data-engine]');
    const charge=()=>page.waitForSelector('#bear.charging',{timeout:2600});
    const launch=()=>page.waitForSelector('#bear.sent',{timeout:2700});
    const finish=()=>page.waitForSelector('#bear.sent',{state:'detached',timeout:3600});

@@ -6,9 +6,9 @@
 
 [雪花开场](https://hayden-h-ht.github.io/winter-globe/) · [轻量模式](https://hayden-h-ht.github.io/winter-globe/?lite=1) · [直接看全景](https://hayden-h-ht.github.io/winter-globe/#globe) · [湖畔烟花秀](https://hayden-h-ht.github.io/winter-globe/#fireworks) · [圣诞相片](https://hayden-h-ht.github.io/winter-globe/#photos) · [近看小鹿](https://hayden-h-ht.github.io/winter-globe/#deer)
 
-打开默认网址先看到加载进度条。雪景和冰霜都绘制好后，会出现飘雪、暖光和「轻触开启」。轻触任意位置或按回车键，冰霜会从触点向外融化，约 7.6 秒后进入雪夜。再轻触一次或按 Esc 可跳过融冰。点「冰霜开场」可以重播。
+打开默认网址先看到冰霜开场的进度条。雪花和暖光出现后就可以点，无需等 3D 雪景下载完成。轻触任意位置或按回车键，冰霜会从触点向外融化，约 7.6 秒后进入雪夜。再轻触一次或按 Esc 可跳过融冰。点「冰霜开场」可以重播。
 
-手机、平板和电脑默认都使用完整开场与 3D 雪景。首次在线打开会加载约 12.5 MB 资源，服务器压缩后实际传输量更小。等待较久时，可选「先看预览」，边看照片、放烟花边等 3D 就绪。下载中断时可点「重新加载」。
+手机、平板和电脑默认都使用完整开场与 3D 雪景。网页内置开场，按屏幕比例优先下载一张由同一场景渲染的首帧。融冰后，若左上角还显示 3D 进度，可以先放烟花、翻相册。加载完成后就能拖动环看，下载中断时点「重试」。四张演出原图在查看相册时按需读取。
 
 只想先看静止的湖畔雪景时，可用[轻量直达入口](https://hayden-h-ht.github.io/winter-globe/?lite=1#globe)。轻量模式只有在点「进入 3D」后才下载模型。需要随时断网打开时，请下载仓库中的 `圣诞水晶球.html`。
 

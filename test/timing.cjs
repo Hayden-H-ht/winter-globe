@@ -49,21 +49,18 @@ async function setup(browser,profile,slow=false){
   const check=async()=>{
     await page.waitForSelector('#begin:visible',{timeout:100000});
     await page.waitForSelector('#prelude',{state:'hidden',timeout:3500});
-    assert(await page.locator('#cover').isHidden(),'preview visible under the restored intro');
     assert(await page.locator('#controls').isHidden());
     assert(await page.locator('#intro-overlay').isVisible());
-    assert(await page.locator('#rendered[data-engine]').count());
     assert.equal(await page.textContent('#load-percent'),'100%');
-    assert(!assets.some(url=>/quick\/(tall|wide|winter|crags)\./.test(url)),'simplified assets on full route');
+    assert(!assets.some(url=>/quick\/(tall|wide|crags)\.|photos\/.+\.jpg/.test(url)),'wrong starting assets');
     const detail=await page.evaluate(()=>({
-      load:log.times.at(-1),milestones:log.progress.filter(n=>n>=78),updates:log.progress.length,
-      progress:log.progress,long:log.long.slice(-5),width:document.querySelector('#intro-snow-canvas').width,
-      w:document.querySelector('#rendered').width
+      ice:log.times.at(-1),progress:log.progress,updates:log.progress.length,
+      long:log.long.slice(-5),width:document.querySelector('#intro-snow-canvas').width,
+      scene:+document.querySelector('#scene-progress').getAttribute('aria-valuenow')
     }));
     assert(detail.progress.every((x,i,list)=>!i||x>=list[i-1]),'progress went backwards');
-    assert(detail.milestones.includes(82)&&detail.milestones.includes(87)&&detail.milestones.includes(92)&&detail.milestones.includes(96));
+    assert(detail.progress.includes(42)&&detail.progress.at(-1)===100);
     assert(detail.width>=profile.viewport.width);
-    assert(detail.w>=profile.viewport.width);
     delete detail.progress;
     console.log('ready',detail);
     assert.deepEqual(errors,[]);
@@ -93,15 +90,15 @@ async function setup(browser,profile,slow=false){
 }
 async function stream(browser){
   let resume,pending;
-  const bytes=fs.readFileSync('Rilakkuma-Winter.glb'),quarter=Math.floor(bytes.length/4);
+  const bytes=fs.readFileSync('src/quick/winter.glb'),quarter=Math.floor(bytes.length/4);
   const {server,url}=await serve((name,r)=>{
     if(name==='/'){
       const html=fs.readFileSync('index.html','utf8');
-      const offset=html.indexOf('</script>')+9;
+      const offset=html.indexOf('</script>',html.indexOf('root.firstWait'))+9;
       r.writeHead(200,{'Content-Type':'text/html;charset=utf-8'});
       r.write(html.slice(0,offset));resume=()=>r.end(html.slice(offset));return true;
     }
-    if(name==='/Rilakkuma-Winter.glb'){
+    if(name==='/src/quick/winter.glb'){
       r.writeHead(200,{'Content-Type':'model/gltf-binary'});
       r.write(bytes.subarray(0,quarter));pending=r;return true;
     }
@@ -114,23 +111,39 @@ async function stream(browser){
     assert.equal(await page.textContent('#load-percent'),'0%');
     resume();
     await page.waitForSelector('#files',{state:'attached'});
-    const total=await page.evaluate(()=>Object.values(JSON.parse(document.getElementById('files').textContent)).reduce((sum,n)=>sum+n,0));
+    await page.waitForFunction(()=>document.getElementById('still').naturalWidth>0);
+    const total=await page.evaluate(()=>{
+      const asset=id=>JSON.parse(document.getElementById(id).textContent);
+      const sizes=asset('files');
+      if(document.getElementById('still').currentSrc.includes('.avif?')){
+        for(const [key,[,n]] of Object.entries(asset('alternatives')))sizes[key]=n;
+      }
+      return Object.values(sizes).reduce((sum,n)=>sum+n,0);
+    });
     const progress=received=>4+Math.floor(73*(total-bytes.length+received)/total);
     const waitAt=async value=>{
-      await page.waitForFunction(n=>Number(document.querySelector('#load-track').getAttribute('aria-valuenow'))===n,value);
-      await page.waitForTimeout(820);
-      assert.equal(await page.textContent('#load-percent'),value+'%');
-      assert.equal(await page.locator('#load-fill').evaluate(el=>el.style.width),value+'%');
-      assert(await page.locator('#begin').isHidden());
-      assert(await page.locator('#prelude').isVisible());
+      await page.waitForFunction(n=>Number(document.querySelector('#scene-progress').getAttribute('aria-valuenow'))===n,value);
+      await page.waitForTimeout(650);
+      assert.equal(await page.locator('#scene-fill').evaluate(el=>el.style.width),value+'%');
+      assert.equal(await page.locator('#scene-progress').getAttribute('aria-valuenow'),String(value));
+      assert(!await page.locator('#rendered').count());
     };
     await waitAt(progress(quarter));
+    await check();
+    await enter(true);
+    assert(await page.locator('#arrival').isVisible());
     await page.screenshot({path:'test/progress-paused.jpg',quality:94});
     pending.write(bytes.subarray(quarter,quarter*2));
     await waitAt(progress(quarter*2));
-    console.log('PASS progress at measured bytes',progress(quarter),progress(quarter*2));
+    console.log('PASS ice opens before 3D, measured bytes',progress(quarter),progress(quarter*2));
+    await page.tap('#sky');
+    await page.tap('#pictures');await page.tap('#next');
     pending.end(bytes.subarray(quarter*2));
-    await check();await enter(true);
+    await page.waitForSelector('#scene[data-engine]',{timeout:35000});
+    assert.equal(await page.textContent('#counter'),'2 / 4');
+    await page.tap('#closeAlbum');
+    assert.equal(await page.getAttribute('#sky','aria-pressed'),'true');
+    assert(await page.locator('#arrival').isHidden());
   }finally{await page.close();server.closeAllConnections();server.close()}
 }
 async function fault(browser){
@@ -144,35 +157,58 @@ async function fault(browser){
       r.end(fs.readFileSync('src/Snowdrop.glb').subarray(0,512));return true;
     }
   });
-  const {page,cdp,errors}=await setup(browser,phone);
+  const {page,check,enter,errors}=await setup(browser,phone);
   try{
     await page.goto(url,{waitUntil:'domcontentloaded'});
-    await page.waitForSelector('#load-retry:visible');
-    assert(await page.locator('#begin').isHidden());
-    assert.notEqual(await page.textContent('#load-percent'),'100%');
+    await check();
+    await enter(true);
+    await page.waitForSelector('#retry:visible');
+    assert.notEqual(await page.getAttribute('#scene-progress','aria-valuenow'),'100');
     await page.screenshot({path:'test/progress-error.jpg'});
-    failure='partial';
-    await page.tap('#load-retry');
-    await page.waitForSelector('#load-retry:visible');
-    assert.equal(loads,2,'a cached HTTP error was reused');
-    assert(await page.locator('#begin').isHidden());
-    failure='';
-    await page.tap('#load-retry');
-    await page.waitForSelector('#begin:visible',{timeout:30000});
-    assert.equal(await page.textContent('#load-percent'),'100%');
-    assert.equal(await page.locator('#rendered').count(),1);
-    assert.equal(loads,3,'a cached short response was reused');
-    failure='error';
-    await cdp.send('Network.clearBrowserCache');
-    await page.reload({waitUntil:'domcontentloaded'});
-    await page.waitForSelector('#load-preview:visible');
-    await page.tap('#load-preview');
     await page.tap('#sky');await page.tap('#pictures');await page.tap('#next');
     assert.equal(await page.textContent('#counter'),'2 / 4');
     await page.tap('#closeAlbum');
+    failure='partial';
+    await page.tap('#retry');await page.waitForSelector('#retry:visible');
+    assert.equal(loads,2,'a cached HTTP error was reused');
+    assert(await page.locator('#begin').isHidden());
+    failure='';
+    await page.tap('#retry');
+    await page.waitForSelector('#scene[data-engine]',{timeout:35000});
+    assert.equal(await page.getAttribute('#scene-progress','aria-valuenow'),'100');
+    assert.equal(await page.locator('#rendered').count(),1);
+    assert.equal(loads,3,'a cached short response was reused');
     assert.equal(await page.getAttribute('#sky','aria-pressed'),'true');
     assert.deepEqual(errors,[]);
-    console.log('PASS cached HTTP error, truncated model, retry to 100%, explicit preview');
+    console.log('PASS cached server error, truncated mesh, 3D retry with album and active sky');
+  }finally{await page.close();server.closeAllConnections();server.close()}
+}
+async function fallbackImages(browser,brokenCover){
+  let avif=0,webp=0;
+  const {server,url}=await serve((name,res)=>{
+    if(name.endsWith('/crags.webp'))webp++;
+    if(name.endsWith('/crags.avif'))avif++;
+    if(brokenCover&&name.startsWith('/src/first/')&&name.endsWith('.avif')){
+      res.writeHead(404).end();return true;
+    }
+    if(!brokenCover&&name.endsWith('/crags.avif')){
+      // The size is correct but the decoder cannot read the texture.
+      res.writeHead(200,{'Content-Type':'image/avif'});
+      res.end(Buffer.alloc(fs.statSync('src/delivery/crags.avif').size));return true;
+    }
+  });
+  const {page,check,enter,errors}=await setup(browser,phone);
+  try{
+    await page.goto(url,{waitUntil:'domcontentloaded'});
+    await check();await enter(true);
+    await page.waitForSelector('#scene[data-engine]',{timeout:35000});
+    const image=await page.locator('#still').evaluate(e=>[e.currentSrc,e.naturalWidth]);
+    assert(image[0].includes(brokenCover?'.webp?':'.avif?'));
+    assert.equal(image[1],864);
+    assert.equal(avif,brokenCover?0:1);
+    assert.equal(webp,1);
+    assert.deepEqual(errors,[]);
+    console.log('PASS WebP recovery for '+(brokenCover?'unavailable opening frame':'unsupported AVIF texture'));
   }finally{await page.close();server.closeAllConnections();server.close()}
 }
 async function stalledWorker(browser){
@@ -191,15 +227,16 @@ async function stalledWorker(browser){
     await page.goto(url);
     await page.waitForFunction(()=>window.simulatedStall);
     await page.waitForSelector('#load-preview:visible');
-    assert.equal(await page.textContent('#load-percent'),'78%');
-    await page.waitForSelector('#load-retry:visible',{timeout:17000});
-    await page.tap('#load-retry');
-    await page.waitForSelector('#begin:visible',{timeout:35000});
+    assert.equal(await page.getAttribute('#scene-progress','aria-valuenow'),'78');
+    await page.waitForSelector('#begin:visible',{timeout:10000});
     await page.waitForSelector('#prelude',{state:'hidden'});
+    await enter(true);
+    await page.waitForSelector('#retry:visible',{timeout:16000});
+    await page.tap('#retry');
+    await page.waitForSelector('#scene[data-engine]',{timeout:35000});
     assert.equal(await page.getAttribute('#rendered','data-engine'),'page');
     assert.equal(await page.locator('#rendered').count(),1);
     assert.equal(await page.textContent('#load-percent'),'100%');
-    await enter(true);
     assert.deepEqual(errors,[]);
     console.log('PASS stalled 3D worker, page retry and nonresponsive frost worker recovery');
   }finally{await page.close();server.closeAllConnections();server.close()}
@@ -211,6 +248,9 @@ async function run(browser,profile,url,skip){
     await page.goto(url,{waitUntil:'domcontentloaded',timeout:60000});
     await check();
     await enter(skip);
+    await page.waitForSelector('#scene[data-engine]',{timeout:100000});
+    await page.waitForFunction(()=>document.getElementById('cover').hidden);
+    assert.equal(await page.getAttribute('#scene-progress','aria-valuenow'),'100');
     await page.click('#play');
     await page.waitForSelector('#begin:visible');
     assert(await page.locator('#prelude').isHidden(),'replay fetched the scene again');
@@ -226,7 +266,10 @@ async function run(browser,profile,url,skip){
  const browser=await chromium.launch({executablePath:exe,args:['--enable-gpu']});
  const {server,url}=await serve();
  try{
-   if(!remote){await stream(browser);await fault(browser);await stalledWorker(browser)}
+   if(!remote){
+     await stream(browser);await fault(browser);await stalledWorker(browser);
+     await fallbackImages(browser,true);await fallbackImages(browser,false);
+   }
    await run(browser,phone,remote||url,false);
    await run(browser,desktop,remote||url,true);
    if(!remote)await run(browser,phone,offline,true);

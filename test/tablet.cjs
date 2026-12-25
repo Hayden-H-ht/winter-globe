@@ -24,8 +24,8 @@ async function test(browser,url,device,key,embedded){
   page.setDefaultTimeout(12000);
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',e=>{if(/(shader error|failed to compile|WebGL: INVALID_|^3D )/i.test(e.text()))errors.push(e.text().slice(0,140))});
-  page.on('request',r=>{if(/\.(glb|js|png|jpg)\?v=/.test(r.url()))requests.push(decodeURI(r.url()))});
-  await page.route(/Rilakkuma-Winter\.glb/,async r=>{await hold;await r.continue().catch(()=>{})});
+  page.on('request',r=>{if(/\.(glb|js|webp|avif)\?v=/.test(r.url())&&!/\/first\//.test(r.url()))requests.push(decodeURI(r.url()))});
+  await page.route(/\/quick\/winter\.glb/,async r=>{await hold;await r.continue().catch(()=>{})});
   await page.addInitScript(key=>{
     if(key==='embedded'){
       // Respond to the worker's capability check exactly like a 2D-only host.
@@ -53,10 +53,10 @@ async function test(browser,url,device,key,embedded){
     assert(channels[2].mean>55&&channels[2].stdev>12&&channels[0].max>130,key+' scene is blank or obscured');
     return Math.round(channels[2].mean);
   };
-  const sized=async()=>page.waitForFunction(()=>['rendered','intro-snow-canvas'].every(id=>{
+  const sized=async(ids=['intro-snow-canvas'])=>page.waitForFunction(ids=>ids.every(id=>{
     const c=document.getElementById(id);
-    return c.width>500&&Math.abs(c.width/c.height-innerWidth/innerHeight)<.005;
-  }));
+    return c&&c.width>500&&Math.abs(c.width/c.height-innerWidth/innerHeight)<.005;
+  }),ids);
   const hit=async css=>{
     const blocked=await page.locator(css).evaluateAll(nodes=>nodes.filter(b=>{
       const r=b.getBoundingClientRect();
@@ -67,23 +67,16 @@ async function test(browser,url,device,key,embedded){
   };
   try{
     await page.goto(url,{waitUntil:'domcontentloaded',timeout:60000});
-    await page.waitForFunction(()=>Number(document.querySelector('#load-track').getAttribute('aria-valuenow'))>7,null,{timeout:65000});
-    assert(await page.locator('#begin').isHidden());
-    await page.setViewportSize(landscape);
-    await page.waitForTimeout(350);
-    await snap('bar');
-    assert(await page.locator('#prelude').isVisible());
-    const progress=parseInt(await page.textContent('#load-percent'));
-    assert(progress>7&&progress<77);
-    release();
-    await page.waitForFunction(()=>!document.querySelector('#begin').hidden||/^下载中断|^3D /.test(document.querySelector('#load-stage').textContent),null,{timeout:130000});
-    assert.equal(await page.textContent('#load-percent'),'100%',key+' '+errors);
+    await page.waitForSelector('#begin:visible');
     await page.waitForSelector('#prelude',{state:'hidden'});
+    assert.equal(await page.textContent('#load-percent'),'100%',key+' '+errors);
+    await page.waitForFunction(()=>Number(document.querySelector('#scene-progress').getAttribute('aria-valuenow'))>7,null,{timeout:65000});
+    const progress=Number(await page.getAttribute('#scene-progress','aria-valuenow'));
+    assert(progress>7&&progress<77,'3D download was not held');
+    assert(!await page.locator('#rendered').count());
+    await hit('#begin');
+    await page.setViewportSize(landscape);
     await sized();
-    const mode=await page.getAttribute('#rendered','data-engine');
-    if(embedded)assert.equal(mode,'page');
-    if(key==='embedded')assert(await page.evaluate(()=>window.probed));
-    assert.equal(requests.length,9,key+' assets '+requests);
     await page.waitForTimeout(1580);
     await hit('#begin');
     await snap('ice');
@@ -98,16 +91,30 @@ async function test(browser,url,device,key,embedded){
     await page.waitForTimeout(450);
     assert.equal(await page.getAttribute('#sky','aria-pressed'),'false');
     assert(await page.locator('#album').isHidden());
+    await hit('#sky,#pictures,#play');
+    assert(await page.locator('#arrival').isVisible());
+    await page.waitForFunction(()=>document.getElementById('still').naturalWidth>=800,null,{timeout:30000});
+    await visibleScene(await snap('bar'));
+    await page.tap('#sky');await page.tap('#fireworkStyles button:last-child');
+    release();
+    await page.waitForSelector('#scene[data-engine]',{timeout:95000});
+    await page.waitForFunction(()=>document.getElementById('cover').hidden);
+    await sized(['rendered']);
+    const mode=await page.getAttribute('#rendered','data-engine');
+    if(embedded)assert.equal(mode,'page');
+    if(key==='embedded')assert(await page.evaluate(()=>window.probed));
+    assert.equal(requests.length,9,key+' assets '+requests);
+    assert.equal(await page.getAttribute('#sky','aria-pressed'),'true');
+    assert.equal(await page.getAttribute('#fireworkStyles button:last-child','aria-pressed'),'true');
     await hit('#sky,#pictures,#play,#detail,#tips');
     const light=await visibleScene(await snap('globe'));
-    await page.tap('#sky');await page.tap('#fireworkStyles button:last-child');
     await page.tap('#pictures');await page.tap('#next');
     assert.equal(await page.textContent('#counter'),'2 / 4');
     await page.tap('#closeAlbum');await page.tap('#sky');
     await page.tap('#play');
     await page.waitForSelector('#begin:visible');
     await page.setViewportSize(landscape);
-    await sized();
+    await sized(['rendered','intro-snow-canvas']);
     assert(await page.locator('#prelude').isHidden());
     await page.touchscreen.tap(height*.5,width*.5);
     await page.waitForSelector('#skip-thaw:visible',{timeout:1400});

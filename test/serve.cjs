@@ -1,6 +1,6 @@
 const http=require('node:http'),path=require('node:path'),fs=require('node:fs');
 const root=process.cwd();
-const types={'.html':'text/html;charset=utf-8','.js':'text/javascript;charset=utf-8','.jpg':'image/jpeg','.webp':'image/webp','.glb':'model/gltf-binary','.png':'image/png'};
+const types={'.html':'text/html;charset=utf-8','.js':'text/javascript;charset=utf-8','.jpg':'image/jpeg','.webp':'image/webp','.avif':'image/avif','.glb':'model/gltf-binary','.png':'image/png'};
 module.exports=(intercept=()=>false)=>new Promise(resolve=>{
   const server=http.createServer((request,response)=>{
     let file;

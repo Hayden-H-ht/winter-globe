@@ -232,6 +232,9 @@
       canvas=surface;
       gl=software?null:canvas.getContext('webgl',{alpha:true,premultipliedAlpha:false,antialias:false,depth:false});
       if(!gl){
+        // Some tablet WebViews support 2D only in a worker, but expose
+        // a full WebGL context on the page. Try that before the 2D path.
+        if(typeof document==='undefined')throw Error('Use page WebGL');
         ctx=canvas.getContext('2d');
         if(!ctx)throw Error('No drawing surface');
         return;
@@ -249,11 +252,14 @@
         gl.bindAttribLocation(program,0,'aPos');
         if(vertex===crystalVS)gl.bindAttribLocation(program,1,'aIndex');
         gl.linkProgram(program);
-        if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
         return program;
       }
       const program=link(fsSrc),field=link(fieldSrc);
       const snow=link(crystalFS,crystalVS),flakes=gl.createBuffer();
+      // Submit all three programs before a status query can stall the driver.
+      for(const pass of [program,field,snow]){
+        if(!gl.getProgramParameter(pass,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pass));
+      }
       const vertices=[];
       for(let i=0;i<crystals;i++){
         for(const [x,y] of [[-1,-1],[1,-1],[-1,1],[-1,1],[1,-1],[1,1]])vertices.push(x,y,i);
@@ -385,7 +391,7 @@
         last=-1e6;
       }
       if(data.hover)hover=data.hover;
-      if(data.show){painted=false;active=true;start=null;origin=hover=[.5,.5];last=-1e6}
+      if(data.show){painted=false;active=true;start=null;origin=hover=[.5,.5];last=-1e6;send('prepared')}
       if(data.at!==undefined){origin=data.origin;start=data.at;duration=data.duration;active=true;last=-1e6}
       if(data.retire){
         active=false;retired=true;
@@ -410,14 +416,16 @@
   const fixedSurface=typeof OffscreenCanvas==='undefined'&&'WebKitCSSMatrix' in window;
   const epoch=performance.timeOrigin,clock=()=>epoch+performance.now();
   let surface=get('intro-snow-canvas'),post,worker,active=false,opening=null,painted;
-  let watchdog,focusTimer,fadeTimer,flashTimer,endTimer;
+  let watchdog,focusTimer,fadeTimer,flashTimer,endTimer,notifyStage;
   function size(){
     const w=innerWidth||1,h=innerHeight||1;
     const ratio=Math.min(devicePixelRatio||1,2,Math.sqrt(2200000/(w*h)));
     return [Math.max(1,Math.round(w*ratio)),Math.max(1,Math.round(h*ratio))];
   }
   function report(value){
+    if(value==='prepared')notifyStage?.(82,'正在绘制飘雪');
     if(value==='painted'){
+      notifyStage=null;
       clearTimeout(watchdog);
       overlay.classList.remove('waiting-surface');
       painted?.();painted=null;
@@ -456,8 +464,10 @@
     }catch{runLocal(true)}
     finally{if(url)URL.revokeObjectURL(url)}
   }
-  function prepare(){
+  function prepare(onStage){
     centerFlake();
+    notifyStage=onStage;
+    notifyStage?.(42,'正在凝结冰霜');
     active=true;opening=null;
     world.classList.add('is-intro');
     overlay.hidden=false;begin.hidden=skip.hidden=true;
@@ -490,7 +500,7 @@
       const fresh=surface.cloneNode(false);
       surface.replaceWith(fresh);surface=fresh;
     }else if(active)post?.({stop:true});
-    active=false;opening=null;
+    active=false;opening=null;notifyStage=null;
     painted?.();painted=null;
     overlay.hidden=begin.hidden=skip.hidden=true;
     world.classList.remove('is-intro','is-focusing');

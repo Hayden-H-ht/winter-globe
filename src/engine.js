@@ -43,7 +43,7 @@ async function create(canvas,options,report,signal){
       check();
     });
   }
-  report(96,'正在凝结冰霜');
+  report(99,'正在显示 3D 雪景');
   return {draw,activate,resize,pick,replace,fireworks,dispose:()=>renderer.dispose()};
 }
 if(typeof document!=='undefined'){
